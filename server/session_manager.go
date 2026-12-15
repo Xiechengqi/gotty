@@ -31,7 +31,7 @@ type Client struct {
 	key             string
 	lastActivity    time.Time
 	cursorQuerySeen [2]int64
-	upload          *clientFileUpload // Protected by SessionManager.mu.
+	upload          *clientFileUpload    // Protected by SessionManager.mu.
 	media           *clientMediaTransfer // Protected by SessionManager.mu.
 	mediaProbeLog   []time.Time          // Protected by SessionManager.mu.
 }

@@ -20,16 +20,17 @@ import (
 // mutex, results sent only to the originating stream.
 //
 // Wire format:
-//   input  '6' + JSON {v, op: open|accept|ack|cancel, id, ...}
-//   output 'f' + JSON {v, op: offer|error|chunk|end, id, ...}
+//
+//	input  '6' + JSON {v, op: open|accept|ack|cancel, id, ...}
+//	output 'f' + JSON {v, op: offer|error|chunk|end, id, ...}
 const (
-	mediaChunkSize      = 256 * 1024 // raw bytes per chunk; base64 fits hub 1MiB frames
-	mediaWindow         = 4          // chunks in flight, cumulative acks
-	mediaOfferTTL       = 60 * time.Second
-	mediaAckTimeout     = 30 * time.Second
-	mediaSendTimeout    = 30 * time.Second
-	mediaMaxIDLen       = 64
-	mediaProbeRateCount = 4 // at most 4 probes ...
+	mediaChunkSize       = 256 * 1024 // raw bytes per chunk; base64 fits hub 1MiB frames
+	mediaWindow          = 4          // chunks in flight, cumulative acks
+	mediaOfferTTL        = 60 * time.Second
+	mediaAckTimeout      = 30 * time.Second
+	mediaSendTimeout     = 30 * time.Second
+	mediaMaxIDLen        = 64
+	mediaProbeRateCount  = 4               // at most 4 probes ...
 	mediaProbeRateWindow = 4 * time.Second // ... within this window (avg 1/sec)
 )
 
