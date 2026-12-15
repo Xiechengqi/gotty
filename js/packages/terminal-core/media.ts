@@ -1,3 +1,6 @@
+import {FileBrowser, type FileResult} from './file-browser';
+import {attachImageZoom} from './image-zoom';
+
 /**
  * Browser media playback for GoTTY (gotty-play).
  *
@@ -75,8 +78,8 @@ function humanSize(n: number): string {
 }
 
 const STYLE = `
-.gotty-media-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:center;justify-content:center}
-.gotty-media-dialog{background:#1e1e2e;color:#cdd6f4;border:1px solid #45475a;border-radius:10px;padding:16px 20px;max-width:520px;min-width:320px;font:13px/1.5 system-ui,sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.gotty-media-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:10010;display:flex;align-items:center;justify-content:center}
+.gotty-media-dialog{background:#1e1e2e;color:#cdd6f4;border:1px solid #45475a;border-radius:10px;padding:16px 20px;max-width:520px;min-width:min(320px,90vw);max-height:90dvh;overflow:auto;font:13px/1.5 system-ui,sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5)}
 .gotty-media-dialog h3{margin:0 0 10px;font-size:14px;color:#cba6f7}
 .gotty-media-row{margin:4px 0;word-break:break-all}
 .gotty-media-label{opacity:.6;display:inline-block;min-width:64px}
@@ -87,7 +90,7 @@ const STYLE = `
 .gotty-media-warn{color:#f38ba8;margin-top:8px}
 .gotty-media-progress{height:8px;background:#313244;border-radius:4px;margin-top:10px;overflow:hidden}
 .gotty-media-progress>div{height:100%;background:#89b4fa;transition:width .2s}
-.gotty-media-stage{position:absolute;inset:0;background:rgba(0,0,0,.9);z-index:60;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.gotty-media-stage{position:absolute;inset:0;background:rgba(0,0,0,.9);z-index:10010;display:flex;align-items:center;justify-content:center;flex-direction:column}
 .gotty-media-stage video,.gotty-media-stage audio,.gotty-media-stage img{max-width:95%;max-height:92%;object-fit:contain}
 .gotty-media-stage .gotty-media-closebtn{position:absolute;top:10px;right:14px;background:none;border:none;color:#cdd6f4;font-size:26px;cursor:pointer;z-index:61}
 .gotty-media-imgwrap{overflow:hidden;max-width:95%;max-height:92%;display:flex;align-items:center;justify-content:center}
@@ -102,6 +105,10 @@ export class MediaController {
     private replayActive = false;
     private transfer: ActiveTransfer | null = null;
     private oscDisposable: { dispose(): void } | null = null;
+    private files?: FileBrowser;
+    private readonly onFileBrowser?: (browser?: FileBrowser) => void;
+    private fileButton?: HTMLButtonElement;
+    private removeKeys?: () => void;
     private overlay: HTMLElement | null = null;
     private styleEl: HTMLStyleElement | null = null;
 
@@ -109,11 +116,14 @@ export class MediaController {
         terminal: any;
         container: HTMLElement;
         send: (json: string) => void;
+        /** Integrations with their own toolbar receive the live browser on connect. */
+        onFileBrowser?: (browser?: FileBrowser) => void;
         notify?: (message: string, timeout: number) => void;
     }) {
         this.term = opts.terminal;
         this.container = opts.container;
         this.send = opts.send;
+        this.onFileBrowser = opts.onFileBrowser;
         this.notify = opts.notify ?? ((msg) => console.warn('[media]', msg));
     }
 
@@ -132,6 +142,39 @@ export class MediaController {
     dispose(): void {
         this.oscDisposable?.dispose();
         this.oscDisposable = null;
+        this.disconnect();
+        this.styleEl?.remove();
+        this.styleEl = null;
+    }
+
+    private disconnect(): void {
+        this.files?.close();
+        if (this.files) this.onFileBrowser?.(undefined);
+        this.files = undefined;
+        this.fileButton?.remove();
+        this.fileButton = undefined;
+        this.reset();
+    }
+
+    private enableFiles(direct: boolean) {
+        if (this.files) return;
+        this.files = new FileBrowser(this.send, direct, () => this.term.focus?.());
+        if (this.onFileBrowser) {
+            this.onFileBrowser(this.files);
+            return;
+        }
+        const b = document.createElement('button');
+        b.className = 'file-browser-btn';
+        b.title = 'Browse files';
+        b.setAttribute('aria-label', b.title);
+        b.style.cssText = 'position:'+(direct?'fixed':'absolute')+';top:42px;right:46px;width:28px;height:28px;background:rgba(0,0,0,.7);color:#fff;padding:0;border-radius:4px;z-index:1000;cursor:pointer;border:none;display:grid;place-items:center';
+        b.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/><path d="M2 10h20"/></svg>';
+        b.onclick = () => this.files?.open();
+        this.container.append(b);
+        this.fileButton = b;
+    }
+
+    private reset(): void {
         this.closeOverlay();
         if (this.transfer) this.sendControl({ v: 1, op: 'cancel', id: this.transfer.id });
         this.transfer = null;
@@ -167,13 +210,22 @@ export class MediaController {
 
     /** Called by the WebTTY layer for every inbound 'f' frame payload. */
     handleServerEvent(payload: string): void {
-        let ev: MediaServerEvent;
+        let ev: MediaServerEvent | FileResult | {op:'file-config';transport:string} | {op:'disconnect'};
         try {
             ev = JSON.parse(payload);
         } catch {
             return;
         }
         switch (ev.op) {
+            case 'file-config':
+                this.enableFiles(ev.transport === 'direct');
+                break;
+            case 'disconnect':
+                this.disconnect();
+                break;
+            case 'file':
+                this.files?.receive(ev);
+                break;
             case 'offer':
                 this.handleOffer(ev);
                 break;
@@ -192,7 +244,7 @@ export class MediaController {
     private handleOffer(ev: MediaServerEvent): void {
         if (!ev.id || !ev.path || typeof ev.size !== 'number' || !ev.mime) return;
         // A new offer supersedes anything in flight (server cancels the old one).
-        if (this.transfer) this.sendControl({ v: 1, op: 'cancel', id: this.transfer.id });
+        this.reset();
         this.transfer = {
             id: ev.id, path: ev.path, size: ev.size, mime: ev.mime,
             parts: [], received: 0, ackedUpTo: -1, nextExpected: 0, complete: false,
@@ -212,7 +264,7 @@ export class MediaController {
         const t = this.transfer;
         if (!t || ev.id !== t.id || typeof ev.chunk !== 'number' || typeof ev.data !== 'string') return;
         // Cumulative-ack protocol guarantees ordering; anything else is a protocol error.
-        if (ev.chunk !== t.nextExpected) {
+        if (t.complete || ev.chunk !== t.nextExpected) {
             this.sendControl({ v: 1, op: 'cancel', id: t.id });
             this.closeOverlay();
             this.transfer = null;
@@ -220,6 +272,11 @@ export class MediaController {
             return;
         }
         const bytes = base64ToBytes(ev.data);
+        if (bytes.length > t.size - t.received) {
+            this.reset();
+            this.notify('Media exceeds expected size', 6000);
+            return;
+        }
         t.parts.push(bytes);
         t.received += bytes.length;
         t.ackedUpTo = ev.chunk;
@@ -231,7 +288,13 @@ export class MediaController {
 
     private handleEnd(ev: MediaServerEvent): void {
         const t = this.transfer;
-        if (!t || ev.id !== t.id || !t.complete) return;
+        if (!t || ev.id !== t.id || t.objectUrl) return;
+        if (!t.complete || t.received !== t.size) {
+            this.reset();
+            this.notify('Incomplete media transfer', 6000);
+            return;
+        }
+        this.closeOverlay();
         const blob = new Blob(t.parts as any, { type: t.mime });
         t.parts = [];
         t.objectUrl = URL.createObjectURL(blob);
@@ -248,6 +311,12 @@ export class MediaController {
     }
 
     private closeOverlay(): void {
+        this.removeKeys?.();
+        this.removeKeys = undefined;
+        this.overlay?.querySelectorAll('video,audio').forEach(el => {
+            el.removeAttribute('src');
+            (el as HTMLMediaElement).load();
+        });
         if (this.transfer?.objectUrl) {
             URL.revokeObjectURL(this.transfer.objectUrl);
             if (this.transfer) this.transfer.objectUrl = undefined;
@@ -257,7 +326,7 @@ export class MediaController {
     }
 
     private mountOverlay(el: HTMLElement): void {
-        this.closeOverlay();
+        this.overlay?.remove();
         this.overlay = el;
         this.container.appendChild(el);
     }
@@ -387,6 +456,7 @@ export class MediaController {
         const dismiss = () => {
             this.closeOverlay();
             this.transfer = null;
+            this.term.focus?.();
         };
         closeBtn.onclick = dismiss;
         stage.appendChild(closeBtn);
@@ -401,52 +471,32 @@ export class MediaController {
         }
 
         const play = this.playable(t.mime);
-        let mediaEl: HTMLElement;
         if (play.kind === 'video' || play.kind === 'audio') {
-            mediaEl = document.createElement(play.kind);
-            (mediaEl as HTMLMediaElement).controls = true;
-            (mediaEl as HTMLMediaElement).src = t.objectUrl!;
+            const player = document.createElement(play.kind);
+            player.controls = true;
+            player.src = t.objectUrl!;
+            player.onerror = () => this.notify('Cannot decode this media file', 6000);
+            stage.appendChild(player);
+            player.play()?.catch(() => { /* Native controls remain available. */ });
         } else {
-            const wrap = this.el('div', 'gotty-media-imgwrap') as HTMLElement;
-            mediaEl = document.createElement('img');
-            (mediaEl as HTMLImageElement).src = t.objectUrl!;
-            this.attachImageZoom(wrap, mediaEl as HTMLImageElement);
-            wrap.appendChild(mediaEl);
+            const wrap = this.el('div', 'gotty-media-imgwrap');
+            const img = document.createElement('img');
+            img.src = t.objectUrl!;
+            attachImageZoom(wrap, img);
+            wrap.appendChild(img);
             stage.appendChild(wrap);
-            const keyHandler = (e: KeyboardEvent) => { if (e.key === 'Escape') { dismiss(); document.removeEventListener('keydown', keyHandler); } };
-            document.addEventListener('keydown', keyHandler);
-            this.mountOverlay(stage);
-            return;
         }
-        stage.appendChild(mediaEl);
-        const keyHandler = (e: KeyboardEvent) => { if (e.key === 'Escape') { dismiss(); document.removeEventListener('keydown', keyHandler); } };
-        document.addEventListener('keydown', keyHandler);
+        const keyHandler = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                dismiss();
+            }
+        };
+        document.addEventListener('keydown', keyHandler, true);
+        this.removeKeys = () => document.removeEventListener('keydown', keyHandler, true);
+        stage.onclick = e => { if (e.target === stage) dismiss(); };
         this.mountOverlay(stage);
-        if (play.kind === 'video' || play.kind === 'audio') {
-            const playResult = (mediaEl as HTMLMediaElement).play();
-            playResult?.catch?.(() => { /* autoplay policy: user presses play */ });
-        }
-    }
-
-    /** Minimal wheel-zoom / drag-pan for images, framework-free. */
-    private attachImageZoom(wrap: HTMLElement, img: HTMLImageElement): void {
-        let scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
-        const apply = () => { img.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`; };
-        wrap.addEventListener('wheel', (e) => {
-            e.preventDefault();
-            scale = Math.min(20, Math.max(0.1, scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-            apply();
-        }, { passive: false });
-        wrap.addEventListener('pointerdown', (e) => {
-            dragging = true; sx = e.clientX - tx; sy = e.clientY - ty;
-            wrap.setPointerCapture(e.pointerId);
-        });
-        wrap.addEventListener('pointermove', (e) => {
-            if (!dragging) return;
-            tx = e.clientX - sx; ty = e.clientY - sy;
-            apply();
-        });
-        wrap.addEventListener('pointerup', () => { dragging = false; });
-        wrap.addEventListener('dblclick', () => { scale = 1; tx = 0; ty = 0; apply(); });
+        closeBtn.focus();
     }
 }

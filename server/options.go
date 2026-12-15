@@ -54,6 +54,8 @@ type Options struct {
 	ConfirmClose        bool   `hcl:"confirm_close" flagName:"confirm-close" flagDescribe:"Ask the browser to confirm before closing/reloading the page while a session is connected" default:"true"`
 	MobileKeys          bool   `hcl:"mobile_keys" flagName:"mobile-keys" flagDescribe:"Show a strip of special keys (Esc, Ctrl, Alt, Tab, arrows, ...) above the on-screen keyboard on touch devices" default:"true"`
 	Quiet               bool   `hcl:"quiet" flagName:"quiet" flagDescribe:"Don't log" default:"false"`
+	FileBrowser         bool   `hcl:"file_browser" flagName:"file-browser" flagDescribe:"Allow writable terminals to browse files under the configured root" default:"false"`
+	FileBrowserRoot     string `hcl:"file_browser_root" flagName:"file-browser-root" flagDescribe:"Directory exposed by --file-browser (default: startup directory)" default:"."`
 	MediaEnabled        bool   `hcl:"media_enabled" flagName:"media-enabled" flagDescribe:"Enable browser media playback via the gotty-play helper" default:"true"`
 	MediaMaxSize        int    `hcl:"media_max_size" flagName:"media-max-size" flagDescribe:"Maximum media file size in MiB for browser playback" default:"512"`
 

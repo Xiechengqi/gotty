@@ -306,6 +306,7 @@ export class WebTTY {
             this.connectingAfterDrain = false;
             this.clearStableTimer();
             this.inputSender.dispose();
+            this.term.handleMediaEvent?.('{"op":"disconnect"}');
             clearInterval(presence);
             this.onDisconnect?.();
             document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -459,6 +460,7 @@ export class WebTTY {
             this.initialized = false;
             this.inputSender.disconnect();
             if (this.replayActive && this.replayMode !== "events" && this.replayMode !== "resume") this.snapshotRequired = true;
+            this.term.handleMediaEvent?.('{"op":"disconnect"}');
             this.term.deactivate();
             this.onDisconnect?.();
             if (!this.stopped) {
@@ -508,6 +510,7 @@ export class WebTTY {
         this.initialized = false;
         old?.close();
         this.clearPingTimer(); this.clearProbeTimer(); this.clearReconnectTimer();
+        this.term.handleMediaEvent?.('{"op":"disconnect"}');
         this.term.deactivate(); this.onDisconnect?.();
         this.connectNow(true);
     }
@@ -631,6 +634,9 @@ export class WebTTY {
                 const preferences = JSON.parse(payload);
                 this.inputSender.acknowledged = preferences['paste-protocol'] === 1;
                 this.term.setPreferences(preferences);
+                if (preferences['file-browser']) {
+                    this.term.handleMediaEvent?.(JSON.stringify({op:'file-config', transport:preferences['file-browser']}));
+                }
                 if (typeof preferences.reconnect === "number") {
                     this.applyReconnectHint(preferences.reconnect);
                 }

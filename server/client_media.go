@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Browser media playback (gotty-play): out-of-band, acknowledged chunked
@@ -35,12 +37,13 @@ const (
 )
 
 type mediaControlMessage struct {
-	V     int    `json:"v"`
-	Op    string `json:"op"`
-	ID    string `json:"id"`
-	Path  string `json:"path,omitempty"`
-	Token string `json:"token,omitempty"`
-	Chunk int    `json:"chunk"`
+	V      int    `json:"v"`
+	Op     string `json:"op"`
+	ID     string `json:"id"`
+	Path   string `json:"path,omitempty"`
+	Token  string `json:"token,omitempty"`
+	Offset int64  `json:"offset,omitempty"`
+	Chunk  int    `json:"chunk"`
 }
 
 type mediaEvent struct {
@@ -67,6 +70,7 @@ type clientMediaTransfer struct {
 	next      int // next chunk index to send
 	ackedUpTo int // highest cumulatively acknowledged chunk index, -1 initially
 	created   time.Time
+	expiry    *time.Timer
 	wake      chan struct{}
 	cancelCh  chan struct{}
 	cancelled bool
@@ -105,6 +109,15 @@ func sniffMediaMime(file *os.File, path string) string {
 	buf := make([]byte, 512)
 	n, _ := file.ReadAt(buf, 0)
 	mime := http.DetectContentType(buf[:n])
+	if mime == "audio/wave" {
+		return "audio/wav"
+	}
+	if mime == "application/ogg" {
+		return "audio/ogg"
+	}
+	if mime == "video/mp4" && strings.EqualFold(filepath.Ext(path), ".m4a") {
+		return "audio/mp4"
+	}
 	if mime == "application/octet-stream" {
 		if byExt, ok := mediaExtensionTypes[strings.ToLower(filepath.Ext(path))]; ok {
 			return byExt
@@ -117,15 +130,16 @@ func enqueueClientReliable(client *Client, message []byte, timeout time.Duration
 	if client == nil || client.send == nil {
 		return false
 	}
-	defer func() {
-		// client.send may be closed concurrently by removeClientLocked.
-		if recover() != nil {
-			ok = false
-		}
-	}()
+	client.sendMu.RLock()
+	defer client.sendMu.RUnlock()
+	if client.sendClosed {
+		return false
+	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
+	case <-client.sendDone:
+		return false
 	case client.send <- message:
 		return true
 	case <-timer.C:
@@ -152,6 +166,9 @@ func (client *Client) cleanupMediaLocked() {
 	if t == nil {
 		return
 	}
+	if t.expiry != nil {
+		t.expiry.Stop()
+	}
 	if !t.cancelled {
 		t.cancelled = true
 		close(t.cancelCh)
@@ -173,6 +190,8 @@ func (server *Server) handleClientMedia(client *Client, payload []byte) {
 	}
 	sm := server.sessionManager
 	switch msg.Op {
+	case "cwd", "list", "stat", "read", "thumbnail", "archive", "release":
+		server.handleBrowserRequest(client, msg)
 	case "open":
 		server.handleMediaOpen(client, &msg)
 	case "accept":
@@ -185,7 +204,7 @@ func (server *Server) handleClientMedia(client *Client, payload []byte) {
 	case "ack":
 		sm.mu.Lock()
 		if t := clientMedia(client); t != nil && t.id == msg.ID && t.state == "streaming" {
-			if msg.Chunk > t.ackedUpTo {
+			if msg.Chunk > t.ackedUpTo && msg.Chunk < t.next {
 				t.ackedUpTo = msg.Chunk
 				select {
 				case t.wake <- struct{}{}:
@@ -211,6 +230,9 @@ func clientMedia(client *Client) *clientMediaTransfer {
 }
 
 func (server *Server) handleMediaOpen(client *Client, msg *mediaControlMessage) {
+	if client == nil {
+		return
+	}
 	sm := server.sessionManager
 	fail := func(reason string) {
 		sendMediaEvent(client, mediaEvent{V: 1, Op: "error", ID: msg.ID, Error: reason})
@@ -221,7 +243,7 @@ func (server *Server) handleMediaOpen(client *Client, msg *mediaControlMessage) 
 		fail("Media playback is disabled on this server")
 		return
 	}
-	if client == nil || client.readOnly {
+	if client.readOnly || client.noBrowse || !server.options.PermitWrite {
 		fail("Media permission denied")
 		return
 	}
@@ -263,7 +285,21 @@ func (server *Server) handleMediaOpen(client *Client, msg *mediaControlMessage) 
 		fail("Cannot resolve media path")
 		return
 	}
-	file, err := os.Open(canonical)
+	var file *os.File
+	if root := server.fileRoot; root != nil {
+		rel, e := filepath.Rel(root.Name(), canonical)
+		if e != nil || !filepath.IsLocal(rel) {
+			fail("File outside the configured browser root")
+			return
+		}
+		file, err = openBrowserPath(root, rel, false)
+	} else {
+		if info, e := os.Stat(canonical); e != nil || !info.Mode().IsRegular() {
+			fail("Media path is not a regular file")
+			return
+		}
+		file, err = os.OpenFile(canonical, os.O_RDONLY|unix.O_NONBLOCK, 0)
+	}
 	if err != nil {
 		fail("Cannot open media file")
 		return
@@ -303,6 +339,17 @@ func (server *Server) handleMediaOpen(client *Client, msg *mediaControlMessage) 
 		return
 	}
 	client.media = transfer
+	transfer.expiry = time.AfterFunc(mediaOfferTTL, func() {
+		sm.mu.Lock()
+		expired := client.media == transfer && transfer.state == "offered"
+		if expired {
+			client.cleanupMediaLocked()
+		}
+		sm.mu.Unlock()
+		if expired {
+			sendMediaEvent(client, mediaEvent{V: 1, Op: "error", ID: transfer.id, Error: "Media offer expired"})
+		}
+	})
 	sm.mu.Unlock()
 
 	log.Printf("media open client=%s path=%s size=%d mime=%s", client.id, canonical, size, mime)
@@ -323,6 +370,7 @@ func (server *Server) handleMediaAcceptLocked(client *Client, id string) (expire
 		client.cleanupMediaLocked()
 		return true
 	}
+	t.expiry.Stop()
 	t.state = "streaming"
 	go server.pumpMedia(client, t)
 	return false
@@ -362,9 +410,10 @@ func (server *Server) pumpMedia(client *Client, t *clientMediaTransfer) {
 			t.next++
 			sm.mu.Unlock()
 
-			buf := make([]byte, mediaChunkSize)
-			n, err := t.file.ReadAt(buf, int64(idx)*mediaChunkSize)
-			if n <= 0 || (err != nil && idx < t.total-1) {
+			offset := int64(idx) * mediaChunkSize
+			buf := make([]byte, min(int64(mediaChunkSize), t.size-offset))
+			n, err := t.file.ReadAt(buf, offset)
+			if n != len(buf) || err != nil {
 				fail("Media file read error")
 				return
 			}

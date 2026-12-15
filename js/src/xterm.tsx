@@ -1310,6 +1310,7 @@ export class GoTTYXterm {
             this.fitRequestId = null;
         }
         this.presentationParsed?.dispose(); this.presentation?.dispose(); this.viewport?.dispose(); this.returnInput?.remove();
+        this.mediaController?.dispose();
         this.term.dispose();
         this.dropOverlay?.destroy();
         this.hideUploadModal();

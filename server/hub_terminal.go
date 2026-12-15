@@ -10,6 +10,9 @@ import (
 func (h *hubManager) terminalPreferences(client *Client) map[string]any {
 	prefs := h.server.buildPreferences()
 	prefs["client-id"] = client.id
+	if h.server.canBrowse(client) {
+		prefs["file-browser"] = "socket"
+	}
 	if h.server.sessionManager.pasteSupported() {
 		prefs["paste-protocol"] = 1
 	}

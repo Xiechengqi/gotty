@@ -18,6 +18,7 @@ mkdir -p "$(dirname "${BIN}")"
 # Fixed media token so tests can craft valid gotty-play triggers.
 export GOTTY_MEDIA_TOKEN="e2e-media-token"
 
+mkdir -p /tmp/gotty-e2e-media
 exec "${BIN}" \
   --config /dev/null \
   --share-enabled=false \
@@ -25,6 +26,7 @@ exec "${BIN}" \
   --enable-asr \
   --address 127.0.0.1 \
   --port 8099 \
+  --file-browser --file-browser-root /tmp/gotty-e2e-media \
   --permit-write \
   --confirm-close=false \
   --quiet \

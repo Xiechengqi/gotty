@@ -186,6 +186,7 @@ func (server *Server) processWSConn(ctx context.Context, conn *websocket.Conn, h
 		send:     make(chan []byte, 256),
 		ready:    make(chan struct{}),
 		init:     init,
+		noBrowse: hasShareRecord,
 		readOnly: !server.options.PermitWrite || hasShareRecord && shareRecord.ReadOnly,
 	}
 

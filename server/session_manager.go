@@ -33,7 +33,13 @@ type Client struct {
 	cursorQuerySeen [2]int64
 	upload          *clientFileUpload    // Protected by SessionManager.mu.
 	media           *clientMediaTransfer // Protected by SessionManager.mu.
-	mediaProbeLog   []time.Time          // Protected by SessionManager.mu.
+	fileTicket      *browserTicket
+	fileBusy        int
+	noBrowse        bool
+	sendMu          sync.RWMutex
+	sendDone        chan struct{}
+	sendClosed      bool
+	mediaProbeLog   []time.Time // Protected by SessionManager.mu.
 }
 
 type replaySnapshot struct {
@@ -282,6 +288,10 @@ func (sm *SessionManager) Run() {
 		if sm.paste != nil {
 			sm.paste.cancel()
 		}
+		for c := range sm.clients {
+			c.cleanupMediaLocked()
+			c.fileTicket = nil
+		}
 		sm.cleanupUploadLocked()
 	}()
 	ticker := time.NewTicker(25 * time.Millisecond)
@@ -295,6 +305,7 @@ func (sm *SessionManager) Run() {
 			return
 		case client := <-sm.register:
 			sm.mu.Lock()
+			client.sendDone = make(chan struct{})
 			sm.nextClientSeq++
 			client.id = fmt.Sprintf("c-%d", sm.nextClientSeq)
 			if validClientKey(client.init.ClientKey) {
@@ -383,7 +394,14 @@ func (sm *SessionManager) removeClientLocked(client *Client, now time.Time) bool
 	if sm.paste != nil && sm.paste.client == client {
 		sm.paste.cancel()
 	}
+	client.fileTicket = nil
+	if client.sendDone != nil {
+		close(client.sendDone)
+	}
+	client.sendMu.Lock()
+	client.sendClosed = true
 	close(client.send)
+	client.sendMu.Unlock()
 	if client.id == sm.leaderClientID {
 		if client.key != "" {
 			sm.leaderExpires = now.Add(sm.leaderGrace)

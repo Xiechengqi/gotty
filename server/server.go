@@ -53,6 +53,8 @@ type Server struct {
 	shareManager   *ShareManager
 	hub            *hubManager
 	mediaToken     string
+	fileRoot       *os.Root
+	fileJobs       chan struct{}
 }
 
 // New creates a new instance of Server.
@@ -135,6 +137,12 @@ func New(factory Factory, options *Options) (*Server, error) {
 // The cancelation of ctx will shutdown the server immediately with aborting
 // existing connections. Use WithGracefullContext() to support gracefull shutdown.
 func (server *Server) Run(ctx context.Context, options ...RunOption) error {
+	if server.options.FileBrowser && server.options.PermitWrite {
+		if err := server.initFileRoot(); err != nil {
+			return errors.Wrap(err, "open file browser root")
+		}
+		defer server.fileRoot.Close()
+	}
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	opts := &RunOptions{gracefullCtx: context.Background()}
@@ -365,6 +373,9 @@ func (server *Server) setupHandlers(ctx context.Context, gracefullCtx context.Co
 	siteMux.Handle(pathPrefix+"css/", http.StripPrefix(pathPrefix, staticFileHandler))
 	siteMux.Handle(pathPrefix+"icon_192.png", http.StripPrefix(pathPrefix, staticFileHandler))
 
+	if server.fileRoot != nil {
+		siteMux.HandleFunc(pathPrefix+"-/file", server.serveBrowserFile)
+	}
 	siteMux.HandleFunc(pathPrefix+"manifest.json", server.handleManifest)
 	siteMux.HandleFunc(pathPrefix+"auth_token.js", server.handleAuthToken)
 	siteMux.HandleFunc(pathPrefix+"config.js", server.handleConfig)

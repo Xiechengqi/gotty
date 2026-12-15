@@ -51,6 +51,7 @@ test("OSC trigger opens confirm dialog with real metadata, accept shows image vi
   const stage = page.locator(".gotty-media-stage");
   await expect(stage).toBeVisible({ timeout: 10_000 });
   await expect(stage.locator("img")).toBeVisible();
+  await expect(stage.locator("img")).toHaveJSProperty("naturalWidth", 1);
 
   // ESC closes the overlay.
   await page.keyboard.press("Escape");
@@ -71,4 +72,137 @@ test("non-playable format offers download path rather than play", async ({ page 
   const dialog = page.locator(".gotty-media-dialog");
   await expect(dialog).toBeVisible({ timeout: 10_000 });
   await expect(dialog.locator("button", { hasText: "Download" })).toBeVisible();
+});
+
+test("browser previews files without shell setup and releases its range URL", async ({ page }) => {
+  mkdirSync(SCRATCH + "/album", { recursive: true });
+  writeFileSync(SCRATCH + "/album/readme.md", '# Hello\n\n**Preview**\n\n<img src=x onerror="alert(1)">');
+  writeFileSync(SCRATCH + "/album/sample.txt", "first\nsecond");
+  const wav = Buffer.alloc(160044);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24);
+  wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  writeFileSync(SCRATCH + "/sample.wav", wav);
+  await page.locator(".file-browser-btn").click();
+  const dialog = page.locator("dialog.gfb");
+  const select = (path: string) => dialog.locator('[data-path="' + path + '"]').click();
+  await select("tiny.png");
+  await expect(dialog.locator("img")).toHaveJSProperty("naturalWidth", 1);
+  await page.keyboard.press("Space");
+  await expect(dialog).toHaveClass(/quick/);
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toHaveClass(/quick/);
+  await select("sample.wav");
+  const audio = dialog.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+  const url = await audio.getAttribute("src");
+  const part = await page.request.get(url!, { headers: { Range: "bytes=1-3" } });
+  expect(part.status()).toBe(206);
+  expect((await part.body()).toString()).toBe("IFF");
+  await select("album");
+  await select("album/readme.md");
+  await expect(dialog.locator("h1")).toHaveText("Hello");
+  await expect(dialog.locator("img")).toHaveCount(0);
+  expect((await page.request.get(url!)).status()).toBe(404);
+  await page.keyboard.press("ArrowDown");
+  await expect(dialog.locator(".source li")).toHaveCount(2);
+  const downloading = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download selected file" }).click();
+  expect((await downloading).suggestedFilename()).toBe("sample.txt");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
+});
+
+test("mobile preview returns to the list and supports filter", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.locator(".file-browser-btn").click();
+  const dialog = page.locator("dialog.gfb");
+  await dialog.locator("input").fill("tiny");
+  await dialog.locator('[data-path="tiny.png"]').click();
+  await expect(dialog.locator("img")).toHaveJSProperty("naturalWidth", 1);
+  await expect(dialog.locator("nav")).toBeHidden();
+  await dialog.getByLabel("Show files").click();
+  await expect(dialog.locator("nav")).toBeVisible();
+  await dialog.getByLabel("Close file browser").click();
+});
+
+test("video decodes and plays via the browser and the optional OSC helper", async ({ page }) => {
+  const data = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    const recorder = new MediaRecorder(c.captureStream(20), { mimeType: "video/webm" });
+    const bytes = new Promise<number[]>(
+      (resolve) =>
+        (recorder.ondataavailable = async (e) =>
+          resolve(Array.from(new Uint8Array(await e.data.arrayBuffer())))),
+    );
+    recorder.start();
+    for (let i = 0; i < 10; i++) {
+      c.getContext("2d")!.fillRect(i, 0, 1, 100);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    recorder.stop();
+    return bytes;
+  });
+  writeFileSync(SCRATCH + "/video.webm", Buffer.from(data));
+  await page.locator(".file-browser-btn").click();
+  await page.locator('[data-path="video.webm"]').click();
+  await expect
+    .poll(() => page.locator(".gfb video").evaluate((e: HTMLVideoElement) => e.currentTime))
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  const payload = oscPayload("real-webm", SCRATCH + "/video.webm");
+  await typeLine(page, `printf '\\033]5399;${payload}\\007'`);
+  await page.locator(".gotty-media-dialog button.primary").click();
+  await expect
+    .poll(() => page.locator(".gotty-media-stage video").evaluate((e: HTMLVideoElement) => e.currentTime))
+    .toBeGreaterThan(0);
+  await page.locator(".gotty-media-closebtn").click();
+  await expect(page.locator(".gotty-media-stage")).toHaveCount(0);
+});
+
+test("socket-only transport reads multiple blocks and follows the shell cwd", async ({ page }) => {
+  // Exercise the Hub adapter's capability on the real WebTTY wire without
+  // running a separate Hub. No direct HTTP file URL should be requested.
+  mkdirSync(SCRATCH + "/socket", { recursive: true });
+  writeFileSync(SCRATCH + "/socket/stream.txt", "a".repeat(256 * 1024) + "\nlast line");
+  writeFileSync(SCRATCH + "/socket/image.png", PNG_BYTES);
+  let direct = false;
+  page.on("request", (r) => {
+    if (r.url().includes("/-/file?")) direct = true;
+  });
+  await page.routeWebSocket("**/ws*", (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((data) => {
+      if (typeof data === "string" && data.startsWith("4"))
+        data = data.replace('"file-browser":"direct"', '"file-browser":"socket"');
+      ws.send(data);
+    });
+  });
+  await page.reload();
+  await page.locator(".xterm").click();
+  await page.locator(".file-browser-btn").waitFor();
+  await typeLine(page, "cd " + SCRATCH + "/socket");
+  await page.locator(".file-browser-btn").click();
+  const dialog = page.locator(".gfb");
+  await dialog.locator('[data-path="socket/image.png"]').click();
+  await expect(dialog.locator("img")).toHaveJSProperty("naturalWidth", 1);
+  await dialog.locator('[data-path="socket/stream.txt"]').click();
+  await dialog.getByLabel("Read more").click();
+  await expect(dialog.locator(".source li").last()).toHaveText("last line");
+  await dialog.getByLabel("Parent folder").click();
+  await dialog.getByLabel("Open folder socket").click();
+  await expect(dialog.locator('[data-path="socket/image.png"]')).toBeVisible();
+  expect(direct).toBe(false);
+  await page.keyboard.press("Escape");
+  await typeLine(page, "cd /tmp");
 });

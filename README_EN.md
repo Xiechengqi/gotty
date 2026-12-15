@@ -51,7 +51,7 @@ The project implements an HTTP / WebSocket web terminal and sharing flow. It doe
 - xterm.js frontend with WebGL rendering, link detection, Unicode support, responsive sizing, and mobile recovery behavior.
 - Built-in display panel: Nord and bundled Source Code Pro by default, with runtime theme, text size, and font choices persisted to localStorage. Paper offers a soft beige background (`#f5f5d5`) and a matching light ANSI palette. Additional open-source fonts load from this server on demand and remain cached across reloads.
 - Automatically copies selected terminal text to the clipboard and shows a browser notification after success.
-- File upload button and zmodem transfer channel.
+- [File browser and Quick Look](#file-browser-and-quick-look) for images, audio, video and downloads, alongside uploads and ZMODEM transfers.
 - Automatic reconnect and offset-based terminal output replay after refresh or disconnect.
 - Dynamic resize policies: fixed size, leader client, or median of multiple clients, with configurable bounds.
 - Basic Auth, TLS, TLS client auth, random URL, WebSocket Origin checks, and custom favicon support.
@@ -120,6 +120,35 @@ gotty \
 ```
 
 `--credential` enables Basic Auth. For public access, use authentication, HTTPS, or a controlled private entry point.
+
+## File browser and Quick Look
+
+Run this command in your project directory. Open GoTTY and click the **folder** at the top right. Both direct and Hub sessions support this without editing `.bashrc`.
+
+```sh
+gotty --address 127.0.0.1 --permit-write --file-browser --file-browser-root "$PWD" bash
+```
+
+| Task | Controls |
+| --- | --- |
+| Navigate | Click a folder to expand it or its chevron to enter it. After running `cd`, click the house icon to follow the terminal directory. Filter searches loaded entries only. |
+| Preview | Click a file, use Up/Down to change files and press Space or double-click for Quick Look. Escape goes back. On mobile, tap the back button to return to the list. |
+| Inspect images | Zoom with the wheel or pinch, drag to pan and select **Load original** when viewing a thumbnail. |
+| Open other files | Play audio or video using browser codecs, view PDFs in the browser, read text, source and Markdown, inspect ZIP/TAR listings or download files. |
+
+**Browsing is off by default.** To enable it in the GoTTY config, set these top-level options and replace the example path with your project directory.
+
+```hcl
+permit_write = true
+file_browser = true
+file_browser_root = "/path/to/project"
+```
+
+- The root defaults to GoTTY's startup directory. The browser opens the local terminal process directory if available under that root and falls back to the root otherwise. Nested SSH and tmux sessions may have different working directories.
+- Enable this only for trusted writable clients. Hub owners and operators can read files under the root, including hidden files. Observers, read-only clients and public shares cannot browse. The root does not restrict shell commands or existing uploads.
+- Direct playback uses HTTP ranges. Hub receives the entire file over WebSocket before playback. The 512 MiB per-Blob limit also applies to Hub downloads. If the button is missing, check the instance flags, your role and whether Hub includes `@gotty/terminal-core` 0.13.0 or compatible.
+
+The optional `gotty-play` command prompts for browser confirmation. Its enable flag and size limit are independent of the file browser. See [file access, transport and troubleshooting](docs/MEDIA_DESIGN.md) (Chinese).
 
 ## Share Manager
 
@@ -253,6 +282,7 @@ Clients share one terminal grid. The default adaptive policy prefers visible des
 | Terminal size | `width`, `height`, `resize-policy`, `min-cols`, `max-cols`, `min-rows`, `max-rows`, `leader-select`, `leader-switch`, `leader-grace-ms` |
 | Display preferences | `preferences.theme`, `font_size`, `font_family`, `cursor_style`, `scrollback_lines`, `alt_is_meta` |
 | API | `enable-api`, `api-probe-timeout`, `api-user-idle-ms`, `api-exec-timeout` |
+| File browser and optional media helper | `file-browser`, `file-browser-root`, `media-enabled`, `media-max-size`, `print-media-helper` |
 | ASR | `enable-asr`, `asr-backend`, `asr-hold-ms`, `asr-hotkey` |
 | Web restart | `restart-mode` |
 | Sharing | `share-enabled`, `share-server-url`, `share-client-path`, `share-runtime-dir`, `share-registry-file`, `share-instance-id`, `share-restore-active`, `share-max-active` |

@@ -52,6 +52,9 @@ func (server *Server) sendInitMessages(conn *websocket.Conn, client *Client) err
 	}
 	if client != nil {
 		prefs["client-id"] = client.id
+		if server.canBrowse(client) {
+			prefs["file-browser"] = "direct"
+		}
 	}
 	prefsData, _ := json.Marshal(prefs)
 	prefsMsg := append([]byte{'4'}, prefsData...)

@@ -59,7 +59,7 @@ GoTTY 默认支持 HTTP 和 HTTPS Hub，分别主动通过 WS 或 WSS 连接，�
 - xterm.js 前端，支持 WebGL 渲染、链接识别、Unicode、响应式尺寸和移动端恢复。
 - 内置显示设置面板：默认 Nord 主题和内置 DejaVu Sans Mono 字体，支持运行时切换主题、字号和字体并保存到 localStorage；提供 Paper 柔和米色主题（背景 `#f5f5d5`），配套浅底 ANSI 调色板；其他开源字体从本站按需下载，字体数据缓存到浏览器供刷新后复用。
 - 支持选中文本自动复制到剪贴板，复制成功后显示浏览器内通知。
-- 支持文件上传按钮和 zmodem 文件传输通道。
+- [文件浏览与快速预览](#文件浏览与快速预览)支持查看图片、播放音视频和下载文件。另有上传按钮和 ZMODEM 传输通道。
 - 支持刷新/断线后的自动重连和基于 offset 的终端输出 replay，避免刷新后丢失最近输出。
 - 支持动态 resize 策略：固定尺寸、leader 客户端、median 多客户端中位数，并可配置最小/最大行列。
 - 支持 Basic Auth、TLS、TLS client auth、随机 URL、WebSocket Origin 校验和自定义 favicon。
@@ -128,6 +128,35 @@ gotty \
 ```
 
 `--credential` 会启用 Basic Auth。生产环境公开访问时建议至少使用认证、HTTPS 或受控内网入口。
+
+## 文件浏览与快速预览
+
+在要浏览的项目目录运行以下命令。打开 GoTTY 页面，点击右上角的**文件夹**。直连和 Hub 均支持这个入口，无需修改 `.bashrc`。
+
+```sh
+gotty --address 127.0.0.1 --permit-write --file-browser --file-browser-root "$PWD" bash
+```
+
+| 操作 | 使用方法 |
+| --- | --- |
+| 定位目录 | 单击目录展开文件树，点击行末箭头进入目录。终端执行 `cd` 后，点顶部房子图标重新定位。筛选框只搜索已加载的条目。 |
+| 连续预览 | 单击文件，上下键切换。空格或双击进入 Quick Look，Esc 返回。手机上点左上角返回文件列表。 |
+| 查看图片 | 滚轮或双指缩放，拖动平移。大图显示缩略图时，点 **Load original** 加载原图。 |
+| 查看其他文件 | 浏览器可播放支持的音视频、显示 PDF。还支持文本、源码、Markdown、ZIP/TAR 目录预览和文件下载。 |
+
+**默认关闭**。使用配置文件时，将下面三项放在 GoTTY 配置顶层，并将根目录改成实际项目路径。
+
+```hcl
+permit_write = true
+file_browser = true
+file_browser_root = "/path/to/project"
+```
+
+- 省略根目录时使用 GoTTY 启动目录。浏览器显示 GoTTY 主机上的文件，优先打开终端进程的工作目录，无法定位或超出范围时回到根目录。嵌套 SSH 和 tmux 内的路径可能不同。
+- 仅允许可信的可写用户使用。Hub 所有者和操作者可读取范围内的文件，包括隐藏文件。观察者、只读连接和公开分享页面没有入口。浏览根目录不会限制 shell 或现有上传功能。
+- 直连音视频使用 HTTP Range。Hub 通过 WebSocket 收齐文件再播放，单个 Blob 上限为 512 MiB。Hub 下载也受此上限限制。缺少按钮时，检查实例启动参数、账号角色以及 Hub 是否包含 `@gotty/terminal-core` 0.13.0 或兼容版本。
+
+可选的 `gotty-play` 命令仍可从 shell 发起预览，浏览器会先要求确认。其开关和大小限制独立于文件浏览器。详见[文件访问、传输协议与故障排查](docs/MEDIA_DESIGN.md)。
 
 ## Share Manager
 
@@ -259,6 +288,7 @@ preferences {
 | 终端尺寸 | `width`、`height`、`resize-policy`、`min-cols`、`max-cols`、`min-rows`、`max-rows`、`leader-select`、`leader-switch`、`leader-grace-ms` |
 | 显示偏好 | `preferences.theme`、`font_size`、`font_family`、`cursor_style`、`scrollback_lines`、`alt_is_meta` |
 | API | `enable-api`、`api-probe-timeout`、`api-user-idle-ms`、`api-exec-timeout` |
+| 文件浏览与可选媒体命令 | `file-browser`, `file-browser-root`, `media-enabled`, `media-max-size`, `print-media-helper` |
 | ASR | `enable-asr`、`asr-backend`、`asr-hold-ms`、`asr-hotkey` |
 | Web 重启 | `restart-mode` |
 | 分享 | `share-enabled`、`share-server-url`、`share-client-path`、`share-runtime-dir`、`share-registry-file`、`share-instance-id`、`share-restore-active`、`share-max-active` |

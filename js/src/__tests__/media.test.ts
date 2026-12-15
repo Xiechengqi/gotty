@@ -100,7 +100,7 @@ describe('MediaController', () => {
 
     it('assembles chunks in order, acks each, opens player on end', () => {
         const { controller, container, sent } = setup();
-        controller.handleServerEvent(JSON.stringify({ v: 1, op: 'offer', id: 'o3', path: '/tmp/a.bin', size: 6, mime: 'video/mp4' }));
+        controller.handleServerEvent(JSON.stringify({ v: 1, op: 'offer', id: 'o3', path: '/tmp/a.bin', size: 3, mime: 'video/mp4' }));
         (container.querySelector('button.primary') as HTMLButtonElement).click();
         const bytes = new Uint8Array([1, 2, 3]);
         const b64 = btoa(String.fromCharCode(...bytes));
@@ -112,6 +112,33 @@ describe('MediaController', () => {
         controller.handleServerEvent(JSON.stringify({ v: 1, op: 'end', id: 'o3' }));
         expect(container.querySelector('.gotty-media-stage')).toBeTruthy();
         expect(container.querySelector('video')).toBeTruthy();
+        expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+        controller.dispose();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fake');
+    });
+
+    it('rejects truncated media before creating an object URL', () => {
+        const { controller, container, sent } = setup();
+        controller.handleServerEvent(JSON.stringify({ v: 1, op: 'offer', id: 'short', path: '/tmp/a.png', size: 4, mime: 'image/png' }));
+        (container.querySelector('button.primary') as HTMLButtonElement).click();
+        controller.handleServerEvent(JSON.stringify({ v: 1, op: 'chunk', id: 'short', chunk: 0, data: btoa('ab'), final: true }));
+        controller.handleServerEvent(JSON.stringify({ v: 1, op: 'end', id: 'short' }));
+        expect(container.querySelector('.gotty-media-stage')).toBeNull();
+        expect(sent.at(-1).op).toBe('cancel');
+    });
+
+    it('removes file controls on disconnect and reinstalls them once', () => {
+        const { controller, container } = setup();
+        const enable = JSON.stringify({op:'file-config',transport:'socket'});
+        expect(container.querySelector('.file-browser-btn')).toBeNull();
+        controller.handleServerEvent(enable);
+        controller.handleServerEvent(JSON.stringify({op:'disconnect'}));
+        expect(container.querySelector('.file-browser-btn')).toBeNull();
+        controller.handleServerEvent(enable);
+        controller.handleServerEvent(enable);
+        expect(container.querySelectorAll('.file-browser-btn')).toHaveLength(1);
+        controller.dispose();
+        expect(container.querySelector('.file-browser-btn')).toBeNull();
     });
 
     it('out-of-order chunks cancel the transfer as protocol error', () => {
