@@ -134,7 +134,7 @@ gotty \
 在要浏览的项目目录运行以下命令。打开 GoTTY 页面，点击右上角的**文件夹**。直连和 Hub 均支持这个入口，无需修改 `.bashrc`。
 
 ```sh
-gotty --address 127.0.0.1 --permit-write --file-browser --file-browser-root "$PWD" bash
+gotty --address 127.0.0.1 -w bash
 ```
 
 | 操作 | 使用方法 |
@@ -144,16 +144,15 @@ gotty --address 127.0.0.1 --permit-write --file-browser --file-browser-root "$PW
 | 查看图片 | 滚轮或双指缩放，拖动平移。大图显示缩略图时，点 **Load original** 加载原图。 |
 | 查看其他文件 | 浏览器可播放支持的音视频、显示 PDF。还支持文本、源码、Markdown、ZIP/TAR 目录预览和文件下载。 |
 
-**默认关闭**。使用配置文件时，将下面三项放在 GoTTY 配置顶层，并将根目录改成实际项目路径。
+**可写会话默认开启文件浏览，根目录为 `/`。** 使用 `--file-browser=false` 可关闭文件夹入口。若只需访问一个项目，可添加 `--file-browser-root "$PWD"`，或使用以下顶层配置限制目录。
 
 ```hcl
 permit_write = true
-file_browser = true
 file_browser_root = "/path/to/project"
 ```
 
-- 省略根目录时使用 GoTTY 启动目录。浏览器显示 GoTTY 主机上的文件，优先打开终端进程的工作目录，无法定位或超出范围时回到根目录。嵌套 SSH 和 tmux 内的路径可能不同。
-- 仅允许可信的可写用户使用。Hub 所有者和操作者可读取范围内的文件，包括隐藏文件。观察者、只读连接和公开分享页面没有入口。浏览根目录不会限制 shell 或现有上传功能。
+- 浏览器显示 GoTTY 主机上的文件，每次打开都从浏览根目录开始。点击房子图标可切换到终端工作目录，无法定位或超出范围时回到根目录。嵌套 SSH 和 tmux 内的路径可能不同。
+- 只允许可信用户访问。默认范围包括 GoTTY 服务账号可读取的系统文件，即使启动的是受限命令也一样。Hub 所有者和操作者可读取范围内的文件，包括隐藏文件。观察者、只读连接和公开分享页面没有入口。浏览根目录不会限制 shell 或现有上传功能。
 - 直连音视频使用 HTTP Range。Hub 通过 WebSocket 收齐文件再播放，单个 Blob 上限为 512 MiB。Hub 下载也受此上限限制。缺少按钮时，检查实例启动参数、账号角色以及 Hub 是否包含 `@gotty/terminal-core` 0.13.0 或兼容版本。
 
 可选的 `gotty-play` 命令仍可从 shell 发起预览，浏览器会先要求确认。其开关和大小限制独立于文件浏览器。详见[文件访问、传输协议与故障排查](docs/MEDIA_DESIGN.md)。

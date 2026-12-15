@@ -17,16 +17,16 @@
 | 命令行选项 | HCL 顶层字段 | 默认值 | 作用 |
 | --- | --- | --- | --- |
 | `--permit-write` | `permit_write` | `false` | 允许终端输入，也是两个文件入口的前提。 |
-| `--file-browser` | `file_browser` | `false` | 启用文件夹入口、目录查询、预览和下载。 |
-| `--file-browser-root` | `file_browser_root` | `.` | 以 GoTTY 启动目录为基准。启用浏览后，同样限制 `gotty-play` 的路径。 |
+| `--file-browser` | `file_browser` | `true` | 启用文件夹入口、目录查询、预览和下载。 |
+| `--file-browser-root` | `file_browser_root` | `/` | 自定义相对路径以 GoTTY 启动目录为基准。启用浏览后，同样限制 `gotty-play` 的路径。 |
 | `--media-enabled` | `media_enabled` | `true` | 控制 `gotty-play`。设为 `false` 后文件夹仍可独立启用。 |
 | `--media-max-size` | `media_max_size` | `512` | 仅控制 `gotty-play` 传输上限，单位为 MiB。 |
 
-仅设置 `--file-browser-root` 不会开启浏览或限制单独使用的 helper。要同时关闭两个入口，在 GoTTY 上设置 `--file-browser=false --media-enabled=false`。可写 shell 仍有自己的文件访问能力。
+使用 `-w` 时文件浏览默认开启，可读取服务账号有权访问的系统文件。若只需项目目录，请指定 `--file-browser-root "$PWD"`。关闭浏览后，该目录限制不适用于单独使用的 helper。要同时关闭两个入口，在 GoTTY 上设置 `--file-browser=false --media-enabled=false`。可写 shell 仍有自己的文件访问能力。
 
 - **读取身份**。GoTTY 按服务进程的系统权限读取文件。Hub 所有者和操作者均可能读取范围内的隐藏文件。请使用最小必要的目录和系统权限。公开分享、只读客户端及 Hub 观察者不能通过这两个入口读取文件。
 - **目录边界**。服务启动时使用 `os.OpenRoot` 固定根目录。目录树忽略符号链接和特殊文件。请求路径按根目录解析，拒绝越界，读文件前检查打开的句柄是否为普通文件。根目录内的挂载点仍可能暴露其他文件系统。该设置不会约束 shell、上传或 ZMODEM。
-- **当前目录**。Linux 通过 `/proc/<pid>/cwd` 查询 GoTTY 启动的进程。无法定位或路径在根目录外时使用根目录。界面显示主机名和路径。SSH 或 tmux 中看到的目录可能不同。
+- **当前目录**。面板每次从浏览根目录打开。点击房子图标时，Linux 通过 `/proc/<pid>/cwd` 查询 GoTTY 启动的进程。无法定位或路径在根目录外时使用根目录。界面显示主机名和路径。SSH 或 tmux 中看到的目录可能不同。
 
 ## WebTTY 文件浏览协议
 
@@ -88,7 +88,7 @@ gotty-play ./demo.webm
 
 | 现象 | 检查项 |
 | --- | --- |
-| 看得到上传按钮，找不到文件夹 | 在 GoTTY 上检查 `gotty --help`、两个启用参数及当前角色。Hub 还需包含新版前端。修改启动参数后重启对应实例并重新连接。 |
+| 看得到上传按钮，找不到文件夹 | 在 GoTTY 上检查 `gotty --help`、写入权限、文件浏览开关及当前角色。Hub 还需包含新版前端。修改启动参数后重启对应实例并重新连接。 |
 | 目录为空或缺少文件 | 检查顶部主机与路径、筛选条件、分页和 GoTTY 进程权限。符号链接不在目录树中显示。 |
 | 直连播放或下载返回 404 | 刷新目录并重新选择文件，检查凭据是否过期、文件是否改变、代理是否保留基路径及查询参数。 |
 | Hub 大文件等待时间长 | Hub 需收齐音视频后播放。超过 Blob 上限时使用受信任的直连入口或其他文件传输方式。 |

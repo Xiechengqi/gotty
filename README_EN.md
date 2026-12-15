@@ -126,7 +126,7 @@ gotty \
 Run this command in your project directory. Open GoTTY and click the **folder** at the top right. Both direct and Hub sessions support this without editing `.bashrc`.
 
 ```sh
-gotty --address 127.0.0.1 --permit-write --file-browser --file-browser-root "$PWD" bash
+gotty --address 127.0.0.1 -w bash
 ```
 
 | Task | Controls |
@@ -136,15 +136,14 @@ gotty --address 127.0.0.1 --permit-write --file-browser --file-browser-root "$PW
 | Inspect images | Zoom with the wheel or pinch, drag to pan and select **Load original** when viewing a thumbnail. |
 | Open other files | Play audio or video using browser codecs, view PDFs in the browser, read text, source and Markdown, inspect ZIP/TAR listings or download files. |
 
-**Browsing is off by default.** To enable it in the GoTTY config, set these top-level options and replace the example path with your project directory.
+**Writable sessions enable browsing by default, rooted at `/`.** This includes system files readable by the GoTTY service account, even when running a restricted command. Use `--file-browser=false` to hide the folder and disable browsing. To limit access to a project, add `--file-browser-root "$PWD"` or set these top-level options.
 
 ```hcl
 permit_write = true
-file_browser = true
 file_browser_root = "/path/to/project"
 ```
 
-- The root defaults to GoTTY's startup directory. The browser opens the local terminal process directory if available under that root and falls back to the root otherwise. Nested SSH and tmux sessions may have different working directories.
+- The browser starts at the configured root each time. The house button jumps to the terminal working directory if it is inside that root. Nested SSH and tmux sessions may have different working directories.
 - Enable this only for trusted writable clients. Hub owners and operators can read files under the root, including hidden files. Observers, read-only clients and public shares cannot browse. The root does not restrict shell commands or existing uploads.
 - Direct playback uses HTTP ranges. Hub receives the entire file over WebSocket before playback. The 512 MiB per-Blob limit also applies to Hub downloads. If the button is missing, check the instance flags, your role and whether Hub includes `@gotty/terminal-core` 0.13.0 or compatible.
 

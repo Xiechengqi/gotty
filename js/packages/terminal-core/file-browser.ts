@@ -153,7 +153,7 @@ export class FileBrowser {
             this.back,
             this.forward,
             this.up,
-            button('⌂', 'Terminal directory', () => this.cwd()),
+            button('⌂', 'Terminal directory', () => this.openDirectory('terminal')),
             this.path,
             this.filter,
             button('↻', 'Refresh', () => this.navigate(this.dir, false)),
@@ -196,7 +196,7 @@ export class FileBrowser {
         this.tree.focus();
         this.index = -1;
         this.history = [];
-        this.cwd();
+        this.openDirectory('root');
     }
 
     close() {
@@ -232,14 +232,14 @@ export class FileBrowser {
         });
     }
 
-    private async cwd() {
+    private async openDirectory(target: 'root' | 'terminal') {
         const generation = ++this.generation;
         this.clearSelection();
         try {
             const r = await this.request('cwd');
             if (generation !== this.generation) return;
             this.root = r.host + ' · ' + r.root;
-            this.navigate(r.path || '.');
+            this.navigate(target === 'root' ? '.' : r.path || '.');
         } catch (e) {
             if (generation === this.generation) this.caption.textContent = String(e);
         }
@@ -254,7 +254,7 @@ export class FileBrowser {
         this.back.disabled = this.index < 1;
         this.forward.disabled = this.index >= this.history.length - 1;
         this.up.disabled = path === '.';
-        this.path.textContent = this.path.title = this.root + (path === '.' ? '' : '/' + path);
+        this.path.textContent = this.path.title = path === '.' ? this.root : this.root.replace(/\/$/, '') + '/' + path;
         this.filter.value = '';
         this.folders.clear();
         this.expanded.clear();

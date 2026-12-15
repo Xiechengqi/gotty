@@ -26,7 +26,7 @@ exec "${BIN}" \
   --enable-asr \
   --address 127.0.0.1 \
   --port 8099 \
-  --file-browser --file-browser-root /tmp/gotty-e2e-media \
+  --file-browser-root /tmp/gotty-e2e-media \
   --permit-write \
   --confirm-close=false \
   --quiet \

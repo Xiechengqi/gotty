@@ -121,3 +121,44 @@ func TestHubDisabledOption(t *testing.T) {
 		})
 	}
 }
+
+func TestFileBrowserDefaultsAndOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		args          []string
+		write, browse bool
+		root          string
+	}{
+		{"read-only by default", nil, false, true, "/"},
+		{"writable uses filesystem root", []string{"-w"}, true, true, "/"},
+		{"explicit opt-out", []string{"-w", "--file-browser=false"}, true, false, "/"},
+		{"scoped root", []string{"-w", "--file-browser-root", "/data"}, true, true, "/data"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, key := range []string{"GOTTY_PERMIT_WRITE", "GOTTY_FILE_BROWSER", "GOTTY_FILE_BROWSER_ROOT"} {
+				t.Setenv(key, "")
+				if err := os.Unsetenv(key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			opts := &server.Options{}
+			if err := utils.ApplyDefaultValues(opts); err != nil {
+				t.Fatal(err)
+			}
+			flags, mapping, err := utils.GenerateFlags(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := &cli.App{Flags: flags, Action: func(c *cli.Context) error {
+				utils.ApplyFlags(flags, mapping, c, opts)
+				return nil
+			}}
+			if err := app.Run(append([]string{"gotty"}, tc.args...)); err != nil {
+				t.Fatal(err)
+			}
+			if opts.PermitWrite != tc.write || opts.FileBrowser != tc.browse || opts.FileBrowserRoot != tc.root {
+				t.Fatalf("write=%v browse=%v root=%q", opts.PermitWrite, opts.FileBrowser, opts.FileBrowserRoot)
+			}
+		})
+	}
+}

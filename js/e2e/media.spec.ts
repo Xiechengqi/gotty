@@ -170,7 +170,7 @@ test("video decodes and plays via the browser and the optional OSC helper", asyn
   await expect(page.locator(".gotty-media-stage")).toHaveCount(0);
 });
 
-test("socket-only transport reads multiple blocks and follows the shell cwd", async ({ page }) => {
+test("socket-only browser opens at the root and can follow the shell cwd", async ({ page }) => {
   // Exercise the Hub adapter's capability on the real WebTTY wire without
   // running a separate Hub. No direct HTTP file URL should be requested.
   mkdirSync(SCRATCH + "/socket", { recursive: true });
@@ -194,6 +194,11 @@ test("socket-only transport reads multiple blocks and follows the shell cwd", as
   await typeLine(page, "cd " + SCRATCH + "/socket");
   await page.locator(".file-browser-btn").click();
   const dialog = page.locator(".gfb");
+  await expect(dialog.locator(".path")).toContainText(SCRATCH);
+  await expect(dialog.getByLabel("Parent folder")).toBeDisabled();
+  await expect(dialog.locator('[data-path="socket"]')).toBeVisible();
+  await dialog.getByLabel("Terminal directory").click();
+  await expect(dialog.locator(".path")).toContainText(SCRATCH + "/socket");
   await dialog.locator('[data-path="socket/image.png"]').click();
   await expect(dialog.locator("img")).toHaveJSProperty("naturalWidth", 1);
   await dialog.locator('[data-path="socket/stream.txt"]').click();
