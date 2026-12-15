@@ -34,6 +34,7 @@ type Client struct {
 	upload          *clientFileUpload    // Protected by SessionManager.mu.
 	media           *clientMediaTransfer // Protected by SessionManager.mu.
 	fileTicket      *browserTicket
+	actions         browserActions
 	fileBusy        int
 	noBrowse        bool
 	sendMu          sync.RWMutex
@@ -291,6 +292,7 @@ func (sm *SessionManager) Run() {
 		for c := range sm.clients {
 			c.cleanupMediaLocked()
 			c.fileTicket = nil
+			go c.actions.disconnect()
 		}
 		sm.cleanupUploadLocked()
 	}()
@@ -395,6 +397,7 @@ func (sm *SessionManager) removeClientLocked(client *Client, now time.Time) bool
 		sm.paste.cancel()
 	}
 	client.fileTicket = nil
+	go client.actions.disconnect()
 	if client.sendDone != nil {
 		close(client.sendDone)
 	}

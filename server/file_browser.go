@@ -33,10 +33,17 @@ type browserTicket struct {
 	expires         time.Time
 }
 type browserEntry struct {
-	Name string `json:"name"`
-	Dir  bool   `json:"dir,omitempty"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified,omitempty"`
+	Name     string `json:"name"`
+	Dir      bool   `json:"dir,omitempty"`
 }
 type browserResult struct {
+	Move     bool           `json:"move,omitempty"`
+	Home     string         `json:"home,omitempty"`
+	Write    bool           `json:"write,omitempty"`
+	Delete   bool           `json:"delete,omitempty"`
+	Range    bool           `json:"range,omitempty"`
 	Op       string         `json:"op"`
 	ID       string         `json:"id"`
 	Error    string         `json:"error,omitempty"`
@@ -93,6 +100,10 @@ func (s *Server) handleBrowserRequest(c *Client, m mediaControlMessage) {
 		ticket = &browserTicket{}
 		c.fileTicket = ticket
 	}
+	if m.Op == "range" && c.fileTicket != nil && m.Token != "" && m.Token == c.fileTicket.key && time.Now().Before(c.fileTicket.expires) {
+		ticket = c.fileTicket
+		m.Path = ticket.path
+	}
 	slave := sm.slave
 	busy := true
 	if c.fileBusy < 3 {
@@ -118,7 +129,18 @@ func (s *Server) handleBrowserRequest(c *Client, m mediaControlMessage) {
 	}
 	go func() {
 		defer func() { <-s.fileJobs; sm.mu.Lock(); c.fileBusy--; sm.mu.Unlock() }()
-		r, err := s.browserOperation(m, slave, ticket)
+		var r browserResult
+		var err error
+		switch m.Op {
+		case "mkdir", "move", "remove", "begin", "append", "finish", "abort":
+			r, err = c.actions.run(s, m)
+			if err != nil {
+				reply(browserResult{Error: "Action failed. Check permissions, name and destination."})
+				return
+			}
+		default:
+			r, err = s.browserOperation(m, slave, ticket)
+		}
 		if err != nil {
 			r = browserResult{Error: "Cannot read this file or directory."}
 		}
@@ -141,6 +163,14 @@ func (s *Server) browserOperation(m mediaControlMessage, slave Slave, ticket *br
 	root := s.fileRoot
 	if m.Op == "cwd" {
 		r.Root = root.Name()
+		r.Write = s.options.FileBrowserWrite
+		r.Move = r.Write && canMoveBrowserFiles
+		r.Delete = r.Write && s.options.FileBrowserDelete
+		if home, e := os.UserHomeDir(); e == nil {
+			if rel, e := filepath.Rel(root.Name(), home); e == nil && fs.ValidPath(rel) {
+				r.Home = rel
+			}
+		}
 		r.Host, _ = os.Hostname()
 		r.Path = "."
 		if cwd, e := slave.GetWorkingDir(); e == nil {
@@ -149,6 +179,9 @@ func (s *Server) browserOperation(m mediaControlMessage, slave Slave, ticket *br
 			}
 		}
 		return r, nil
+	}
+	if m.Op == "range" && ticket == nil {
+		return r, fs.ErrInvalid
 	}
 	if !fs.ValidPath(m.Path) || m.Offset < 0 {
 		return r, fs.ErrInvalid
@@ -183,7 +216,9 @@ func (s *Server) browserOperation(m mediaControlMessage, slave Slave, ticket *br
 		}
 		for _, d := range entries {
 			if utf8.ValidString(d.Name()) && (d.IsDir() || d.Type().IsRegular()) {
-				r.Entries = append(r.Entries, browserEntry{d.Name(), d.IsDir()})
+				if i, e := d.Info(); e == nil && (i.IsDir() || i.Mode().IsRegular()) {
+					r.Entries = append(r.Entries, browserEntry{Name: d.Name(), Dir: i.IsDir(), Size: i.Size(), Modified: i.ModTime().UnixMilli()})
+				}
 			}
 		}
 		r.More = len(entries) == 256
@@ -199,12 +234,16 @@ func (s *Server) browserOperation(m mediaControlMessage, slave Slave, ticket *br
 		r.Modified = info.ModTime().UnixMilli()
 		r.Mime = sniffMediaMime(f, m.Path)
 		if ticket != nil {
+			r.Range = true
 			r.Ticket = rand.Text()
 			s.sessionManager.mu.Lock()
 			*ticket = browserTicket{r.Ticket, m.Path, r.Mime, info, time.Now().Add(time.Hour)}
 			s.sessionManager.mu.Unlock()
 		}
-	case "read":
+	case "read", "range":
+		if m.Op == "range" && (ticket == nil || !sameBrowserFile(info, ticket)) {
+			return r, fs.ErrInvalid
+		}
 		if m.Offset > r.Size {
 			return r, fs.ErrInvalid
 		}
@@ -252,7 +291,7 @@ func (s *Server) serveBrowserFile(w http.ResponseWriter, req *http.Request) {
 	}
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || !os.SameFile(info, ticket.info) || info.Size() != ticket.info.Size() || !info.ModTime().Equal(ticket.info.ModTime()) {
+	if err != nil || !info.Mode().IsRegular() || !sameBrowserFile(info, &ticket) {
 		http.NotFound(w, req)
 		return
 	}
@@ -312,7 +351,7 @@ func archiveEntries(f *os.File, size int64, path string) (entries []browserEntry
 		if len(entries) >= 256 || len(name) > 512 {
 			return false
 		}
-		entries = append(entries, browserEntry{name, dir})
+		entries = append(entries, browserEntry{Name: name, Dir: dir})
 		return true
 	}
 	switch strings.ToLower(filepath.Ext(path)) {

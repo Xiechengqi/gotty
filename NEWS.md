@@ -1,6 +1,7 @@
 ## Fork updates (unreleased)
 
-* Enable the [file browser](README_EN.md#file-browser-and-quick-look) by default for writable GoTTY and Hub terminals. The default root is `/`. Set `--file-browser-root` to narrow access or `--file-browser=false` to disable it. Browse folders, preview files with Quick Look and download from the selected instance without shell setup.
+* Add four file views, keyboard navigation, image rotation, source highlighting, per-tab favorites, file actions and authenticated range playback through updated Hub instances.
+* Enable the [file browser](README_EN.md#file-browser-and-quick-look) by default for writable GoTTY and Hub terminals. Writes and permanent deletion are enabled by default under `/` with the service account’s permissions. Set `--file-browser-write=false` to disable all file browser writes or `--file-browser-delete=false` to disable deletion alone. Set `--file-browser-root` to narrow access or `--file-browser=false` to disable it. Browse folders, preview files with Quick Look and download from the selected instance without shell setup.
 * Support HTTP ranges for direct playback and chunked WebSocket reads through Hub. Fix premature media URL revocation, WAV detection and incomplete transfers in the optional `gotty-play` viewer.
 
 * Integrate selected upstream changes through `cc95e7f`: ZMODEM browser imports and cancellation recovery, HTTP 503 for connection limits, font refitting, mobile special keys and configurable close confirmation.

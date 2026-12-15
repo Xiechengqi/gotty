@@ -43,6 +43,8 @@ type mediaControlMessage struct {
 	Path   string `json:"path,omitempty"`
 	Token  string `json:"token,omitempty"`
 	Offset int64  `json:"offset,omitempty"`
+	Dest   string `json:"dest,omitempty"`
+	Data   string `json:"data,omitempty"`
 	Chunk  int    `json:"chunk"`
 }
 
@@ -190,7 +192,7 @@ func (server *Server) handleClientMedia(client *Client, payload []byte) {
 	}
 	sm := server.sessionManager
 	switch msg.Op {
-	case "cwd", "list", "stat", "read", "thumbnail", "archive", "release":
+	case "cwd", "list", "stat", "read", "thumbnail", "archive", "release", "range", "mkdir", "move", "remove", "begin", "append", "finish", "abort":
 		server.handleBrowserRequest(client, msg)
 	case "open":
 		server.handleMediaOpen(client, &msg)

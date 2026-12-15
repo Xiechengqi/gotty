@@ -1,5 +1,5 @@
 /** Shared image controls for both the OSC viewer and the file browser. */
-export function attachImageZoom(wrap: HTMLElement, img: HTMLImageElement) {
+export function attachImageZoom(wrap: HTMLElement, img: HTMLImageElement, changed?: (scale: number) => void) {
     img.draggable = false;
     wrap.style.touchAction = 'none';
     let scale = 1,
@@ -8,6 +8,7 @@ export function attachImageZoom(wrap: HTMLElement, img: HTMLImageElement) {
     const pointers = new Map<number, PointerEvent>();
     const apply = () => {
         img.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+        changed?.(scale);
     };
     const zoom = (factor: number) => {
         if (!factor) {

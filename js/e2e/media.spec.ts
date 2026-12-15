@@ -1,5 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmdirSync } from "node:fs";
 
 // End-to-end browser test for gotty-play media playback: a real OSC trigger
 // sequence is typed into the shell, travels through the PTY and the WebSocket,
@@ -31,9 +31,11 @@ test.beforeAll(() => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
+  await page.locator(".file-browser-btn").waitFor();
   await page.locator(".xterm").click();
   await page.keyboard.press("Space");
   await page.keyboard.press("Backspace");
+  await page.keyboard.press("Control+u");
 });
 
 test("OSC trigger opens confirm dialog with real metadata, accept shows image viewer", async ({ page }) => {
@@ -127,7 +129,7 @@ test("mobile preview returns to the list and supports filter", async ({ page }) 
   await page.setViewportSize({ width: 375, height: 720 });
   await page.locator(".file-browser-btn").click();
   const dialog = page.locator("dialog.gfb");
-  await dialog.locator("input").fill("tiny");
+  await dialog.locator("input[type=search]").fill("tiny");
   await dialog.locator('[data-path="tiny.png"]').click();
   await expect(dialog.locator("img")).toHaveJSProperty("naturalWidth", 1);
   await expect(dialog.locator("nav")).toBeHidden();
@@ -210,4 +212,92 @@ test("socket-only browser opens at the root and can follow the shell cwd", async
   expect(direct).toBe(false);
   await page.keyboard.press("Escape");
   await typeLine(page, "cd /tmp");
+});
+
+test("Finder layouts, keyboard, rotation, minimization and narrow windows", async ({ page }) => {
+  writeFileSync(SCRATCH + "/.hidden.txt", "secret");
+  writeFileSync(SCRATCH + "/code.go", "package main\nfunc f() {}");
+  const d = page.locator(".gfb");
+  await page.locator(".file-browser-btn").click();
+  await d.locator('[data-path="tiny.png"]').waitFor();
+  for (const width of [320, 375, 414, 768, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.emulateMedia({ colorScheme: width === 375 ? "dark" : "light" });
+    await page.waitForTimeout(100);
+    expect(await d.locator("header").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+    await page.screenshot({ path: "/tmp/gfb-" + width + ".png" });
+  }
+  await page.keyboard.press("Control+Shift+Period");
+  await expect(d.locator('[data-path=".hidden.txt"]')).toBeVisible();
+  for (const [i, mode] of ["grid", "list", "columns", "gallery"].entries()) {
+    await page.keyboard.press("Control+" + (i + 1));
+    await expect(d).toHaveAttribute("data-view", mode);
+    await d.locator('[data-path="tiny.png"]').click();
+    await expect(d.locator(".canvas img")).toBeVisible();
+    await page.screenshot({ path: "/tmp/gfb-" + mode + ".png" });
+  }
+  await d.getByLabel("Rotate", { exact: true }).click();
+  await expect(d.locator(".canvas img")).toHaveCSS("rotate", "90deg");
+  await page.keyboard.press("Space");
+  await expect(d).toHaveClass(/quick/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(d).toHaveClass(/quick/);
+  await page.keyboard.press("Escape");
+  await d.getByLabel("Minimize", { exact: true }).click();
+  await expect(d).not.toBeVisible();
+  await page.locator(".file-browser-btn").click();
+  await expect(d).toHaveAttribute("data-view", "gallery");
+  await d.getByLabel("List", { exact: true }).click();
+  await d.locator('[data-path="code.go"]').click();
+  await expect(d.locator(".hljs-keyword").first()).toHaveText("package");
+  await d.getByPlaceholder("Find in file").fill("func");
+  await expect(d.locator(".match")).toHaveText("func f() {}");
+});
+
+test("file browser writes are scoped to the current folder", async ({ page }) => {
+  const d = page.locator(".gfb"),
+    name = "upload-" + Date.now();
+  await page.locator(".file-browser-btn").click();
+  await d.locator('[data-path="tiny.png"]').waitFor();
+  await d.getByLabel("Actions", { exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept(name));
+  await d.getByText("New folder…").click();
+  await d.getByLabel("Open folder " + name).click();
+  await d.getByText("Empty folder").waitFor();
+  const content = "test payload".repeat(1200);
+  const data = await page.evaluateHandle((value) => {
+    const data = new DataTransfer();
+    data.items.add(new File([value], "upload.txt"));
+    return data;
+  }, content);
+  await d.dispatchEvent("drop", { dataTransfer: data });
+  await d.locator('[data-path$="/upload.txt"]').click({ button: "right" });
+  page.once("dialog", (dialog) => dialog.accept("moved.txt"));
+  await d.getByText("Rename…").click();
+  await d.locator('[data-path$="/moved.txt"]').click();
+  await expect(d.locator(".source li")).toHaveText(content);
+  await d.getByLabel("Actions", { exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await d.getByText("Delete…").click();
+  await expect(d.getByText("Empty folder")).toBeVisible();
+  rmdirSync(SCRATCH + "/" + name);
+});
+
+test("virtual list, range selection and filtering across pages", async ({ page }) => {
+  const folder = SCRATCH + "/many";
+  mkdirSync(folder, { recursive: true });
+  for (let i = 0; i < 600; i++) writeFileSync(folder + "/" + i + ".txt", String(i));
+  await page.locator(".file-browser-btn").click();
+  const d = page.locator(".gfb");
+  await d.locator('[data-path="many"]').click();
+  await expect(d.locator(".caption")).toHaveText("600 items");
+  expect(await d.locator("nav .item").count()).toBeLessThan(50);
+  await d.locator('[data-path="many/1.txt"]').click();
+  await d.locator('[data-path="many/4.txt"]').click({ modifiers: ["Shift"] });
+  await expect(d.locator(".caption")).toHaveText("4 selected");
+  await page.keyboard.press("Control+a");
+  await expect(d.locator(".caption")).toHaveText("600 selected");
+  await d.locator("input[type=search]").fill("599.txt");
+  await page.keyboard.press("Enter");
+  await expect(d.locator(".source li")).toHaveText("599");
 });

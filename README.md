@@ -139,10 +139,16 @@ gotty --address 127.0.0.1 -w bash
 
 | 操作 | 使用方法 |
 | --- | --- |
-| 定位目录 | 单击目录展开文件树，点击行末箭头进入目录。终端执行 `cd` 后，点顶部房子图标重新定位。筛选框只搜索已加载的条目。 |
+| 定位目录 | 列表视图下单击目录展开文件树，点击行末箭头进入目录。终端执行 `cd` 后，点击侧栏「终端目录」重新定位。筛选框只搜索已加载的条目。 |
 | 连续预览 | 单击文件，上下键切换。空格或双击进入 Quick Look，Esc 返回。手机上点左上角返回文件列表。 |
 | 查看图片 | 滚轮或双指缩放，拖动平移。大图显示缩略图时，点 **Load original** 加载原图。 |
 | 查看其他文件 | 浏览器可播放支持的音视频、显示 PDF。还支持文本、源码、Markdown、ZIP/TAR 目录预览和文件下载。 |
+
+工具栏可切换图标、列表、分栏和画廊。分栏中单击目录进入，列表中单击目录展开文件树。黄色按钮最小化后，再点终端右上角的文件夹即可恢复。右键或打开「操作」菜单可收藏目录、复制路径，或在终端填入带引号的 `cd` 命令，按回车后才执行。收藏和最近目录保存在当前浏览器标签页中。
+
+支持 ⌘1–4 切换视图、⌘↑ 返回上级、⌘↓ 打开、⌘⇧G 前往目录、⌘⇧. 切换隐藏文件、⌘F 筛选、⌘I 查看简介。其他平台可以用 Ctrl 代替 ⌘。部分组合键可能被浏览器保留。
+
+**可写会话默认允许文件写入和删除。** 可新建目录、上传文件，在 Linux 和 macOS 上还可改名、移动。删除需确认，仅限文件和空目录，永久生效。上传单文件最多 512 MiB，不覆盖已有文件。默认根目录为 `/`，Hub 所有者和操作者可在 GoTTY 服务账号权限范围内修改或删除系统文件。建议用 `--file-browser-root` 限定目录。可用 `--file-browser-delete=false` 单独关闭删除，或用 `--file-browser-write=false` 关闭文件浏览器的所有写操作。
 
 **可写会话默认开启文件浏览，根目录为 `/`。** 使用 `--file-browser=false` 可关闭文件夹入口。若只需访问一个项目，可添加 `--file-browser-root "$PWD"`，或使用以下顶层配置限制目录。
 
@@ -151,9 +157,9 @@ permit_write = true
 file_browser_root = "/path/to/project"
 ```
 
-- 浏览器显示 GoTTY 主机上的文件，每次打开都从浏览根目录开始。点击房子图标可切换到终端工作目录，无法定位或超出范围时回到根目录。嵌套 SSH 和 tmux 内的路径可能不同。
+- 浏览器显示 GoTTY 主机上的文件，每次打开都从浏览根目录开始。点击侧栏「终端目录」可切换到终端工作目录，无法定位或超出范围时回到根目录。嵌套 SSH 和 tmux 内的路径可能不同。
 - 只允许可信用户访问。默认范围包括 GoTTY 服务账号可读取的系统文件，即使启动的是受限命令也一样。Hub 所有者和操作者可读取范围内的文件，包括隐藏文件。观察者、只读连接和公开分享页面没有入口。浏览根目录不会限制 shell 或现有上传功能。
-- 直连音视频使用 HTTP Range。Hub 通过 WebSocket 收齐文件再播放，单个 Blob 上限为 512 MiB。Hub 下载也受此上限限制。缺少按钮时，检查实例启动参数、账号角色以及 Hub 是否包含 `@gotty/terminal-core` 0.13.0 或兼容版本。
+- 直连和新版 Hub 支持音视频 HTTP Range 播放。旧版设备、非流式 Hub 下载及 PDF 仍有 512 MiB 的 Blob 限制。缺少按钮时，检查实例启动参数、账号角色以及 Hub 是否包含 `@gotty/terminal-core` 0.14.0 或兼容版本。
 
 可选的 `gotty-play` 命令仍可从 shell 发起预览，浏览器会先要求确认。其开关和大小限制独立于文件浏览器。详见[文件访问、传输协议与故障排查](docs/MEDIA_DESIGN.md)。
 
@@ -287,7 +293,7 @@ preferences {
 | 终端尺寸 | `width`、`height`、`resize-policy`、`min-cols`、`max-cols`、`min-rows`、`max-rows`、`leader-select`、`leader-switch`、`leader-grace-ms` |
 | 显示偏好 | `preferences.theme`、`font_size`、`font_family`、`cursor_style`、`scrollback_lines`、`alt_is_meta` |
 | API | `enable-api`、`api-probe-timeout`、`api-user-idle-ms`、`api-exec-timeout` |
-| 文件浏览与可选媒体命令 | `file-browser`, `file-browser-root`, `media-enabled`, `media-max-size`, `print-media-helper` |
+| 文件浏览与可选媒体命令 | `file-browser`, `file-browser-root`, `file-browser-write`, `file-browser-delete`, `media-enabled`, `media-max-size`, `print-media-helper` |
 | ASR | `enable-asr`、`asr-backend`、`asr-hold-ms`、`asr-hotkey` |
 | Web 重启 | `restart-mode` |
 | 分享 | `share-enabled`、`share-server-url`、`share-client-path`、`share-runtime-dir`、`share-registry-file`、`share-instance-id`、`share-restore-active`、`share-max-active` |

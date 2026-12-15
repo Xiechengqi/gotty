@@ -131,10 +131,16 @@ gotty --address 127.0.0.1 -w bash
 
 | Task | Controls |
 | --- | --- |
-| Navigate | Click a folder to expand it or its chevron to enter it. After running `cd`, click the house icon to follow the terminal directory. Filter searches loaded entries only. |
+| Navigate | In list view, click a folder to expand it or its chevron to enter it. After running `cd`, click **Terminal directory** in the sidebar to follow the terminal directory. Filter searches loaded entries only. |
 | Preview | Click a file, use Up/Down to change files and press Space or double-click for Quick Look. Escape goes back. On mobile, tap the back button to return to the list. |
 | Inspect images | Zoom with the wheel or pinch, drag to pan and select **Load original** when viewing a thumbnail. |
 | Open other files | Play audio or video using browser codecs, view PDFs in the browser, read text, source and Markdown, inspect ZIP/TAR listings or download files. |
+
+Use the toolbar to switch between icons, list, columns and gallery. Click a folder in columns to enter it or in list view to expand its tree. After minimizing, click the terminal folder button to restore the window. Right-click or open Actions to favorite a folder, copy paths or insert a quoted `cd` command for review before pressing Enter. Favorites and recent folders stay in the current browser tab.
+
+Use Command with 1–4 to switch views, ↑ to go up, ↓ to open, Shift-G to go to a folder, Shift-period to show hidden items, F to filter and I for info. Ctrl also works where the browser permits it.
+
+**Writable sessions allow file changes and deletion by default.** Users can create folders and upload files, plus rename and move items on Linux and macOS. Deletion requires confirmation and permanently removes files or empty directories. Uploads are limited to 512 MiB each and cannot overwrite existing files. With the default root `/`, Hub owners and operators can modify or delete system files where the GoTTY service account has permission. Restrict access with `--file-browser-root`. Set `--file-browser-delete=false` to disable deletion alone or `--file-browser-write=false` to disable all file browser writes.
 
 **Writable sessions enable browsing by default, rooted at `/`.** This includes system files readable by the GoTTY service account, even when running a restricted command. Use `--file-browser=false` to hide the folder and disable browsing. To limit access to a project, add `--file-browser-root "$PWD"` or set these top-level options.
 
@@ -143,9 +149,9 @@ permit_write = true
 file_browser_root = "/path/to/project"
 ```
 
-- The browser starts at the configured root each time. The house button jumps to the terminal working directory if it is inside that root. Nested SSH and tmux sessions may have different working directories.
+- The browser starts at the configured root each time. **Terminal directory** in the sidebar jumps to the terminal working directory if it is inside that root. Nested SSH and tmux sessions may have different working directories.
 - Enable this only for trusted writable clients. Hub owners and operators can read files under the root, including hidden files. Observers, read-only clients and public shares cannot browse. The root does not restrict shell commands or existing uploads.
-- Direct playback uses HTTP ranges. Hub receives the entire file over WebSocket before playback. The 512 MiB per-Blob limit also applies to Hub downloads. If the button is missing, check the instance flags, your role and whether Hub includes `@gotty/terminal-core` 0.13.0 or compatible.
+- Direct and updated Hub media players support HTTP ranges. PDF previews, older Hub devices and buffered Hub downloads retain a 512 MiB Blob limit. If the button is missing, check the instance flags, your role and whether Hub includes `@gotty/terminal-core` 0.14.0 or compatible.
 
 The optional `gotty-play` command prompts for browser confirmation. Its enable flag and size limit are independent of the file browser. See [file access, transport and troubleshooting](docs/MEDIA_DESIGN.md) (Chinese).
 
@@ -281,7 +287,7 @@ Clients share one terminal grid. The default adaptive policy prefers visible des
 | Terminal size | `width`, `height`, `resize-policy`, `min-cols`, `max-cols`, `min-rows`, `max-rows`, `leader-select`, `leader-switch`, `leader-grace-ms` |
 | Display preferences | `preferences.theme`, `font_size`, `font_family`, `cursor_style`, `scrollback_lines`, `alt_is_meta` |
 | API | `enable-api`, `api-probe-timeout`, `api-user-idle-ms`, `api-exec-timeout` |
-| File browser and optional media helper | `file-browser`, `file-browser-root`, `media-enabled`, `media-max-size`, `print-media-helper` |
+| File browser and optional media helper | `file-browser`, `file-browser-root`, `file-browser-write`, `file-browser-delete`, `media-enabled`, `media-max-size`, `print-media-helper` |
 | ASR | `enable-asr`, `asr-backend`, `asr-hold-ms`, `asr-hotkey` |
 | Web restart | `restart-mode` |
 | Sharing | `share-enabled`, `share-server-url`, `share-client-path`, `share-runtime-dir`, `share-registry-file`, `share-instance-id`, `share-restore-active`, `share-max-active` |

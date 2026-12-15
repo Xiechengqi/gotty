@@ -158,7 +158,7 @@ export class MediaController {
 
     private enableFiles(direct: boolean) {
         if (this.files) return;
-        this.files = new FileBrowser(this.send, direct, () => this.term.focus?.());
+        this.files = new FileBrowser(this.send, direct, () => this.term.focus?.(), command => this.term.input(command));
         if (this.onFileBrowser) {
             this.onFileBrowser(this.files);
             return;

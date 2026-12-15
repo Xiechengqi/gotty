@@ -224,3 +224,88 @@ func TestBrowserLargeFileRange(t *testing.T) {
 		t.Fatalf("range %d %v", w.Code, w.Header())
 	}
 }
+
+func TestBrowserActionCapabilities(t *testing.T) {
+	s, c, _ := browserServer(t)
+	for _, write := range []bool{true, false} {
+		for _, remove := range []bool{true, false} {
+			s.options.FileBrowserWrite = write
+			s.options.FileBrowserDelete = remove
+			r := browserRequest(t, s, c, "cwd", ".", 0)
+			if r.Error != "" || r.Write != write || r.Move != (write && canMoveBrowserFiles) || r.Delete != (write && remove) {
+				t.Fatalf("write=%v delete=%v: %+v", write, remove, r)
+			}
+		}
+	}
+}
+
+func TestBrowserActions(t *testing.T) {
+	s, c, dir := browserServer(t)
+	run := func(op, name, dest, key, data string, n int64, ok bool) browserResult {
+		t.Helper()
+		r, err := c.actions.run(s, mediaControlMessage{Op: op, Path: name, Dest: dest, Token: key, Data: data, Offset: n})
+		if ok != (err == nil) {
+			t.Fatalf("%s %q got %v", op, name, err)
+		}
+		return r
+	}
+	run("mkdir", "test", "", "", "", 0, false)
+	s.options.FileBrowserWrite = true
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"../bad", "/abs", "escape/bad", "."} {
+		run("mkdir", p, "", "", "", 0, false)
+		run("begin", p, "", "", "", 0, false)
+	}
+	run("mkdir", "test", "", "", "", 0, true)
+	upload := func(ok bool) {
+		key := run("begin", "test/a", "", "", "", 0, true).Ticket
+		run("append", "", "", "wrong", "YWJj", 0, false)
+		run("append", "", "", key, "YWJj", 0, true)
+		run("finish", "", "", key, "", 3, ok)
+	}
+	upload(true)
+	upload(false)
+	if b, err := os.ReadFile(filepath.Join(dir, "test/a")); err != nil || string(b) != "abc" {
+		t.Fatal(string(b), err)
+	}
+	run("move", "test/a", "escape/a", "", "", 0, false)
+	run("move", "test/a", "test", "", "", 0, false)
+	run("remove", "test/a", "", "", "", 0, false)
+	s.options.FileBrowserDelete = true
+	run("remove", "test", "", "", "", 0, false)
+	run("remove", "test/a", "", "", "", 0, true)
+	run("remove", "test", "", "", "", 0, true)
+	run("begin", "pending", "", "", "", 0, true)
+	c.actions.disconnect()
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+}
+
+func TestBrowserRangeBoundToSelection(t *testing.T) {
+	s, c, dir := browserServer(t)
+	writeMediaFile(t, dir, "first", 128)
+	writeMediaFile(t, dir, "second", 128)
+	stat := browserRequest(t, s, c, "stat", "first", 0)
+	if !stat.Range || stat.Ticket == "" {
+		t.Fatal(stat)
+	}
+	read := func(ok bool) {
+		s.handleBrowserRequest(c, mediaControlMessage{Op: "range", Token: stat.Ticket, ID: "internal", Path: "second", Offset: 125})
+		select {
+		case msg := <-c.send:
+			var r browserResult
+			if json.Unmarshal(msg[1:], &r) != nil || ok != (r.Error == "") || ok && len(r.Data) != 4 {
+				t.Fatal(string(msg))
+			}
+		case <-time.After(time.Second):
+			t.Fatal("timeout")
+		}
+	}
+	read(true)
+	browserRequest(t, s, c, "stat", "second", 0)
+	read(false)
+}

@@ -45,7 +45,9 @@ async function waitForFileContent(
 async function openTerminal(page: Page) {
   await page.goto("/");
   await expect(page.locator(".xterm")).toBeVisible();
+  await page.locator(".file-browser-btn").waitFor();
   await focusTerminal(page);
+  const marker = "ready-" + Date.now() + ".marker";
   // The canvas can be visible before the WebSocket/shell is live, and keys sent
   // too early are dropped. Retry the (idempotent) setup line until the shell
   // has actually run it. The scratch dir is wiped so no marker from a previous
@@ -55,9 +57,9 @@ async function openTerminal(page: Page) {
       async () => {
         await typeLine(
           page,
-          `rm -rf ${SCRATCH}; mkdir -p ${SCRATCH}; cd ${SCRATCH} && touch ready.marker`,
+          `rm -rf ${SCRATCH}; mkdir -p ${SCRATCH}; cd ${SCRATCH} && touch ${marker}`,
         );
-        return existsSync(`${SCRATCH}/ready.marker`);
+        return existsSync(`${SCRATCH}/${marker}`);
       },
       { timeout: 20_000, intervals: [500, 1_000] },
     )
@@ -68,7 +70,7 @@ test.describe("zmodem file transfer", () => {
   test("rz uploads a file to the server", async ({ page }) => {
     await openTerminal(page);
 
-    await typeLine(page, "rz");
+    await typeLine(page, "rz && touch upload-finished.marker");
     const modal = page.locator(".modal.show");
     await expect(modal).toContainText("Send file");
 
@@ -80,6 +82,9 @@ test.describe("zmodem file transfer", () => {
     await modal.getByRole("button", { name: "Send" }).click();
 
     await waitForFileContent(`${SCRATCH}/uploaded.txt`, "hello from playwright\n");
+    // The payload can be visible before rz has finished its final handshake.
+    await expect(modal).toBeHidden();
+    await expect.poll(() => existsSync(`${SCRATCH}/upload-finished.marker`)).toBe(true);
   });
 
   test("sz downloads a file to the browser", async ({ page }) => {
@@ -87,7 +92,7 @@ test.describe("zmodem file transfer", () => {
     await typeLine(page, "printf 'download-payload\\n' > dl.txt");
 
     const downloadPromise = page.waitForEvent("download");
-    await typeLine(page, "sz dl.txt");
+    await typeLine(page, "sz dl.txt && touch download-finished.marker");
 
     const modal = page.locator(".modal.show");
     await expect(modal).toContainText("Incoming file");
@@ -97,6 +102,8 @@ test.describe("zmodem file transfer", () => {
     expect(download.suggestedFilename()).toBe("dl.txt");
     const path = await download.path();
     expect(readFileSync(path, "utf8")).toContain("download-payload");
+    // The browser download starts before sz receives the final acknowledgement.
+    await expect.poll(() => existsSync(`${SCRATCH}/download-finished.marker`)).toBe(true);
   });
 
   test("dismissing the rz dialog does not freeze the terminal", async ({

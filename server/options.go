@@ -55,6 +55,8 @@ type Options struct {
 	MobileKeys          bool   `hcl:"mobile_keys" flagName:"mobile-keys" flagDescribe:"Show a strip of special keys (Esc, Ctrl, Alt, Tab, arrows, ...) above the on-screen keyboard on touch devices" default:"true"`
 	Quiet               bool   `hcl:"quiet" flagName:"quiet" flagDescribe:"Don't log" default:"false"`
 	FileBrowser         bool   `hcl:"file_browser" flagName:"file-browser" flagDescribe:"Allow writable terminals to browse files under the configured root" default:"true"`
+	FileBrowserWrite    bool   `hcl:"file_browser_write" flagName:"file-browser-write" flagDescribe:"Allow file browser uploads, new directories and moves" default:"true"`
+	FileBrowserDelete   bool   `hcl:"file_browser_delete" flagName:"file-browser-delete" flagDescribe:"Also allow removal of files and empty directories with --file-browser-write" default:"true"`
 	FileBrowserRoot     string `hcl:"file_browser_root" flagName:"file-browser-root" flagDescribe:"Directory exposed by --file-browser" default:"/"`
 	MediaEnabled        bool   `hcl:"media_enabled" flagName:"media-enabled" flagDescribe:"Enable browser media playback via the gotty-play helper" default:"true"`
 	MediaMaxSize        int    `hcl:"media_max_size" flagName:"media-max-size" flagDescribe:"Maximum media file size in MiB for browser playback" default:"512"`

@@ -7,10 +7,10 @@
 | 入口 | 如何触发 | 确认与传输 |
 | --- | --- | --- |
 | 直连文件夹 | 在 GoTTY 右上角选择文件 | 主动选择即请求预览。图片、音视频和下载使用临时 HTTP 地址，播放器可按需请求字节范围。 |
-| Hub 文件夹 | 在目标终端或分屏的上传按钮旁点击文件夹 | 通过该终端的 WebSocket 分块读取。音视频收齐后播放，下载也先组装完整文件。 |
+| Hub 文件夹 | 在目标终端或分屏的上传按钮旁点击文件夹 | 通过该终端的 WebSocket 分块读取。新版 Hub 可将音视频 HTTP Range 请求转换为按需分块读取。 |
 | 可选的 `gotty-play` | 在 GoTTY 启动的本地 shell 中运行命令 | 每个可写客户端独立确认路径、大小和类型，确认后通过 WebSocket 分块传输。 |
 
-文件浏览不依赖 shell 初始化脚本。浏览器发出的目录和读取请求直接由 GoTTY 处理，不向 PTY 输入命令。文件内容只发给请求方，不写入终端回放历史。
+文件浏览不依赖 shell 初始化脚本。浏览器发出的目录和读取请求直接由 GoTTY 处理，只有主动选择「在终端填入 cd」才会向 PTY 写入命令文本，不发送回车。文件内容只发给请求方，不写入终端回放历史。
 
 ## 参数与权限
 
@@ -20,28 +20,34 @@
 | `--file-browser` | `file_browser` | `true` | 启用文件夹入口、目录查询、预览和下载。 |
 | `--file-browser-root` | `file_browser_root` | `/` | 自定义相对路径以 GoTTY 启动目录为基准。启用浏览后，同样限制 `gotty-play` 的路径。 |
 | `--media-enabled` | `media_enabled` | `true` | 控制 `gotty-play`。设为 `false` 后文件夹仍可独立启用。 |
+| `--file-browser-write` | `file_browser_write` | `true` | 允许新建目录、上传及受支持平台的移动和重命名。 |
+| `--file-browser-delete` | `file_browser_delete` | `true` | 需同时开启写入。允许删除文件与空目录。 |
 | `--media-max-size` | `media_max_size` | `512` | 仅控制 `gotty-play` 传输上限，单位为 MiB。 |
 
-使用 `-w` 时文件浏览默认开启，可读取服务账号有权访问的系统文件。若只需项目目录，请指定 `--file-browser-root "$PWD"`。关闭浏览后，该目录限制不适用于单独使用的 helper。要同时关闭两个入口，在 GoTTY 上设置 `--file-browser=false --media-enabled=false`。可写 shell 仍有自己的文件访问能力。
+使用 `-w` 时文件浏览、写入和删除默认开启。默认根目录为 `/`，用户可在服务账号权限范围内修改或删除系统文件。设置 `file_browser_write = false` 可同时关闭文件浏览器的写入和删除。若只需项目目录，请指定 `--file-browser-root "$PWD"`。关闭浏览后，该目录限制不适用于单独使用的 helper。要同时关闭两个入口，在 GoTTY 上设置 `--file-browser=false --media-enabled=false`。可写 shell 仍有自己的文件访问能力。
 
 - **读取身份**。GoTTY 按服务进程的系统权限读取文件。Hub 所有者和操作者均可能读取范围内的隐藏文件。请使用最小必要的目录和系统权限。公开分享、只读客户端及 Hub 观察者不能通过这两个入口读取文件。
 - **目录边界**。服务启动时使用 `os.OpenRoot` 固定根目录。目录树忽略符号链接和特殊文件。请求路径按根目录解析，拒绝越界，读文件前检查打开的句柄是否为普通文件。根目录内的挂载点仍可能暴露其他文件系统。该设置不会约束 shell、上传或 ZMODEM。
-- **当前目录**。面板每次从浏览根目录打开。点击房子图标时，Linux 通过 `/proc/<pid>/cwd` 查询 GoTTY 启动的进程。无法定位或路径在根目录外时使用根目录。界面显示主机名和路径。SSH 或 tmux 中看到的目录可能不同。
+- **当前目录**。面板每次从浏览根目录打开。点击侧栏「终端目录」时，Linux 通过 `/proc/<pid>/cwd` 查询 GoTTY 启动的进程。无法定位或路径在根目录外时使用根目录。界面显示主机名和路径。SSH 或 tmux 中看到的目录可能不同。
 
 ## WebTTY 文件浏览协议
 
-连接初始化时，GoTTY 在输出帧 `4` 的偏好中发送 `"file-browser":"direct"` 或 `"file-browser":"socket"`。没有该字段时不显示浏览按钮。Hub 通过 Connector v1 转发已有终端流，前端使用 `@gotty/terminal-core` 0.13.0 或兼容版本。
+连接初始化时，GoTTY 在输出帧 `4` 的偏好中发送 `"file-browser":"direct"` 或 `"file-browser":"socket"`。没有该字段时不显示浏览按钮。Hub 通过 Connector v1 转发已有终端流，前端使用 `@gotty/terminal-core` 0.14.0 或兼容版本。
 
 每个请求是字符 `6` 加 JSON，含 `v:1`、`op`、`id`。响应是字符 `f` 加 JSON，含 `op:"file"`、相同的 `id` 和操作结果或 `error`。请求 ID 非空且最多 64 字节，控制帧的 JSON 最多 8192 字节。路径相对于浏览根目录，根目录写作 `.`。
 
 | 请求 | 参数 | 结果 |
 | --- | --- | --- |
-| `cwd` | 无 | `host`、`root`、`path` |
-| `list` | `path`、可选 `offset` | 每页读取 256 个原始条目。若 `more` 为真，使用返回的 `offset` 继续，过滤后的条目数可能更少。 |
+| `cwd` | 无 | `host`、`root`、`path`、可选的 `home`、`write`、`move` 和 `delete` |
+| `list` | `path`、可选 `offset` | 返回名称、类型、大小与修改时间。每页读取 256 个原始条目。若 `more` 为真，使用返回的 `offset` 继续，过滤后的条目数可能更少。 |
 | `stat` | `path` | `size`、`modified`（Unix 毫秒）、`mime`、`ticket` |
 | `read` | `path`、字节偏移 `offset` | `data` 为最多 256 KiB 原始数据的 Base64 编码，`size` 为文件总长度。 |
 | `thumbnail` | `path` | Base64 编码的 JPEG 缩略图 |
 | `archive` | `path` | 压缩包条目列表及截断标志 |
+| `range` | `token`、`offset` | 由 Hub 使用。要求当前连接的 `stat` 返回 `range:true`，校验票据、文件身份、大小和修改时间，每次最多读取 256 KiB。 |
+| `mkdir`、`move`、`remove` | `path`，移动另需 `dest` | 根目录内操作，不覆盖目标，不递归删除。批量操作逐项提交，中途失败不会回滚。 |
+| `begin` | 目标 `path` | 每连接一个上传临时文件，返回上传 `ticket`。 |
+| `append`、`finish`、`abort` | `token`、`offset`，追加时发送 Base64 `data` | 每块等待确认，客户端原始块 5 KiB，单文件上限 512 MiB。完成时用硬链接发布，取消或断开时清理临时文件。 |
 | `release` | `token` 为当前选择的 `ticket` | 撤销匹配的临时地址，不返回响应。 |
 
 例如，读取根目录的第一页时，浏览器发送以下 WebSocket 文本帧。
@@ -68,7 +74,7 @@
 | PDF | 收齐后交给内嵌 PDF 阅读器，依赖浏览器支持。 |
 | ZIP、TAR | ZIP 文件最大 32 MiB，TAR 只支持未压缩格式。最多列出 256 条记录，不解压。 |
 
-Hub 组装的图片原图、音视频、下载及两种模式的 PDF 均有 **512 MiB 单文件 Blob 上限**。浏览器实际内存开销可能更高。直连 HTTP 音视频和下载不经过 Blob 组装。调整 `--media-max-size` 不改变这些限制。
+Hub 组装的图片原图、未走 Range 的音视频和下载及两种模式的 PDF 均有 **512 MiB 单文件 Blob 上限**。浏览器实际内存开销可能更高。直连 HTTP 音视频和下载不经过 Blob 组装。调整 `--media-max-size` 不改变这些限制。
 
 ## 可选的 shell 命令
 
@@ -91,7 +97,7 @@ gotty-play ./demo.webm
 | 看得到上传按钮，找不到文件夹 | 在 GoTTY 上检查 `gotty --help`、写入权限、文件浏览开关及当前角色。Hub 还需包含新版前端。修改启动参数后重启对应实例并重新连接。 |
 | 目录为空或缺少文件 | 检查顶部主机与路径、筛选条件、分页和 GoTTY 进程权限。符号链接不在目录树中显示。 |
 | 直连播放或下载返回 404 | 刷新目录并重新选择文件，检查凭据是否过期、文件是否改变、代理是否保留基路径及查询参数。 |
-| Hub 大文件等待时间长 | Hub 需收齐音视频后播放。超过 Blob 上限时使用受信任的直连入口或其他文件传输方式。 |
+| Hub 大文件等待时间长 | 确认 Hub 和设备均已升级，代理放行 /api/v1/file 的 Range 请求。超过 Blob 上限时使用受信任的直连入口或其他文件传输方式。 |
 
 在 GoTTY 仓库根目录运行以下测试。浏览器测试需要 Playwright Chromium 和已安装的前端依赖，使用本机端口 8099。
 

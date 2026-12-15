@@ -1,6 +1,6 @@
 {
   "name": "@gotty/terminal-core",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "private": false,
   "type": "module",
   "main": "webtty.ts",
@@ -9,6 +9,7 @@
     "webtty.ts",
     "media.ts",
     "file-browser.ts",
+    "file-browser-style.ts", "file-icons.ts","file-preview.ts",
     "image-zoom.ts",
     "paste.ts",
     "geometry.ts",
@@ -45,6 +46,6 @@
     "./file-browser": "./file-browser.ts",
     "./media": "./media.ts"
   },
-  "dependencies": {"dompurify": "^3.5.1", "marked": "^18.4.2"},
+  "dependencies": {"highlight.js":"^11.11.1", "dompurify": "^3.5.1", "marked": "^18.4.2"},
   "license": "MIT"
 }
