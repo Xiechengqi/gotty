@@ -633,7 +633,7 @@ func (h *hubManager) connect(b hubBinding) error {
 			if len(data) > hubMaxMessage/2 {
 				return errors.New("oversize data")
 			}
-			if len(data) > 0 && strings.ContainsRune("123457", rune(data[0])) {
+			if len(data) > 0 && strings.ContainsRune("1234567", rune(data[0])) {
 				h.server.handleClientInput(client, []byte(data))
 			}
 		case "close":

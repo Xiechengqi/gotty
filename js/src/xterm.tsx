@@ -8,6 +8,7 @@ import { ZModemAddon } from "./zmodem";
 import { TerminalStatePayload } from "./webtty";
 import { describeGeometry } from '../packages/terminal-core/geometry';
 import {ViewportFollow} from '../packages/terminal-core/viewport-follow';
+import {MediaController} from '../packages/terminal-core/media';
 import {InitialPresentation} from '../packages/terminal-core/presentation';
 import {bindPaste, type PasteState} from '../packages/terminal-core/paste';
 import {PasteProgress} from './paste-progress';
@@ -367,6 +368,8 @@ export class GoTTYXterm {
     private inputTransformer: ((data: string) => string) | null = null;
     private mobileViewportManaged = false;
     private viewport?: ViewportFollow;
+    private mediaController?: MediaController;
+    private mediaSender?: (msg: string) => void;
     private presentation?: InitialPresentation;
     private presentationParsed?: IDisposable;
     private returnInput?: HTMLButtonElement;
@@ -437,6 +440,15 @@ export class GoTTYXterm {
             }
         }
         this.term.loadAddon(this.zmodemAddon);
+        if (!this.readOnly && !isPublicShareHost()) {
+            this.mediaController = new MediaController({
+                terminal: this.term,
+                container: this.elem,
+                send: (json) => this.mediaSender?.(json),
+                notify: (msg, timeout) => this.showMessage(msg, timeout),
+            });
+            this.mediaController.attach();
+        }
         if (this.readOnly) {
             this.term.options.disableStdin = true;
         }
@@ -927,6 +939,7 @@ export class GoTTYXterm {
 
     setReplayMode(active: boolean) {
         this.replaying = active;
+        this.mediaController?.setReplayActive(active);
         this.viewport?.setReplayMode(active);
         this.presentation?.replay(active);
         this.elem.dataset.replayActive = String(active);
@@ -1172,6 +1185,18 @@ export class GoTTYXterm {
             return;
         }
         this.sendUploadFile = sender;
+    }
+
+    // Media playback (gotty-play): bridge between WebTTY and MediaController.
+    setMediaSender(sender: (msg: string) => void) {
+        if (this.readOnly) {
+            return;
+        }
+        this.mediaSender = sender;
+    }
+
+    handleMediaEvent(payload: string) {
+        this.mediaController?.handleServerEvent(payload);
     }
 
     setRestartSender(sender: () => void | Promise<void>) {

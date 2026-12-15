@@ -42,6 +42,10 @@ func main() {
 
 	app.Flags = append(
 		cliFlags,
+		&cli.BoolFlag{
+			Name:  "print-media-helper",
+			Usage: "Print the gotty-play shell helper and exit (install: eval \"$(gotty --print-media-helper)\")",
+		},
 		&cli.StringFlag{
 			Name:    "config",
 			Value:   "~/.gotty",
@@ -51,6 +55,10 @@ func main() {
 	)
 
 	app.Action = func(c *cli.Context) error {
+		if c.Bool("print-media-helper") {
+			fmt.Print(mediaHelperScript)
+			return nil
+		}
 		if c.NArg() == 0 {
 			msg := "Error: No command given."
 			cli.ShowAppHelp(c)

@@ -15,6 +15,9 @@ BIN="${REPO_ROOT}/builds/e2e/gotty"
 mkdir -p "$(dirname "${BIN}")"
 ( cd "${REPO_ROOT}" && go build -o "${BIN}" . )
 
+# Fixed media token so tests can craft valid gotty-play triggers.
+export GOTTY_MEDIA_TOKEN="e2e-media-token"
+
 exec "${BIN}" \
   --config /dev/null \
   --share-enabled=false \

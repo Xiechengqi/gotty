@@ -32,6 +32,8 @@ type Client struct {
 	lastActivity    time.Time
 	cursorQuerySeen [2]int64
 	upload          *clientFileUpload // Protected by SessionManager.mu.
+	media           *clientMediaTransfer // Protected by SessionManager.mu.
+	mediaProbeLog   []time.Time          // Protected by SessionManager.mu.
 }
 
 type replaySnapshot struct {
@@ -377,6 +379,7 @@ func (sm *SessionManager) removeClientLocked(client *Client, now time.Time) bool
 	delete(sm.clientOrder, client.id)
 	delete(sm.clientSizes, client.id)
 	client.cleanupFileUpload()
+	client.cleanupMediaLocked()
 	if sm.paste != nil && sm.paste.client == client {
 		sm.paste.cancel()
 	}

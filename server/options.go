@@ -54,6 +54,8 @@ type Options struct {
 	ConfirmClose        bool   `hcl:"confirm_close" flagName:"confirm-close" flagDescribe:"Ask the browser to confirm before closing/reloading the page while a session is connected" default:"true"`
 	MobileKeys          bool   `hcl:"mobile_keys" flagName:"mobile-keys" flagDescribe:"Show a strip of special keys (Esc, Ctrl, Alt, Tab, arrows, ...) above the on-screen keyboard on touch devices" default:"true"`
 	Quiet               bool   `hcl:"quiet" flagName:"quiet" flagDescribe:"Don't log" default:"false"`
+	MediaEnabled        bool   `hcl:"media_enabled" flagName:"media-enabled" flagDescribe:"Enable browser media playback via the gotty-play helper" default:"true"`
+	MediaMaxSize        int    `hcl:"media_max_size" flagName:"media-max-size" flagDescribe:"Maximum media file size in MiB for browser playback" default:"512"`
 
 	EnableAPI      bool `hcl:"enable_api" flagName:"enable-api" flagDescribe:"Enable REST API for terminal control" default:"false"`
 	ProbeTimeoutMs int  `hcl:"probe_timeout_ms" flagName:"api-probe-timeout" flagDescribe:"Shell probe timeout in milliseconds" default:"500"`

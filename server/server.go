@@ -52,6 +52,7 @@ type Server struct {
 	execManager    *ExecManager
 	shareManager   *ShareManager
 	hub            *hubManager
+	mediaToken     string
 }
 
 // New creates a new instance of Server.
@@ -126,6 +127,7 @@ func New(factory Factory, options *Options) (*Server, error) {
 		indexTemplate:    indexTemplate,
 		titleTemplate:    titleTemplate,
 		manifestTemplate: manifestTemplate,
+		mediaToken:       ensureMediaToken(),
 	}, nil
 }
 

@@ -6,6 +6,7 @@ export const msgInput = '1';
 export const msgPing = '2';
 export const msgResizeTerminal = '3';
 export const msgSetEncoding = '4';
+export const msgMediaControl = '6';
 export const msgUploadFile = '7';
 export const msgRestart = '9';
 
@@ -22,6 +23,7 @@ export const msgAPINotification = '9';
 export const msgReplayBegin = 'a';
 export const msgReplayEnd = 'b';
 export const msgStreamEvent = 'c';
+export const msgMediaEvent = 'f';
 
 declare var gotty_resize_debounce_ms: number;
 
@@ -104,6 +106,14 @@ export interface Terminal {
 
     isVisible?(): boolean;
     onHistoryStatus?(truncated: boolean): void;
+
+    /*
+     * Media playback (gotty-play): the sender transmits a media control JSON
+     * message (frame type '6'); handleMediaEvent receives inbound media event
+     * payloads (frame type 'f').
+     */
+    setMediaSender?(sender: (msg: string) => void): void;
+    handleMediaEvent?(payload: string): void;
     setSizeControlSender?(sender: () => void): void;
     reset(): void;
     deactivate(): void;
@@ -406,6 +416,9 @@ export class WebTTY {
             if ('setUploadFileSender' in this.term) {
                 (this.term as any).setUploadFileSender((msg: string) => this.sendUploadFile(msg));
             }
+            if ('setMediaSender' in this.term) {
+                (this.term as any).setMediaSender((msg: string) => this.sendMediaControl(msg));
+            }
             if ('setUploadFileBufferSize' in this.term) {
                 (this.term as any).setUploadFileBufferSize(this.bufSize);
             }
@@ -537,6 +550,12 @@ export class WebTTY {
                 if (!reply.id && reply.error) this.term.showMessage(reply.error, 6000);
                 else this.inputSender.reply(reply);
             } catch { /* Invalid receipts time out, never imply success. */ }
+            return;
+        }
+        // Media events are independent of terminal output ordering and must
+        // never wait behind a busy renderer.
+        if (data[0] === msgMediaEvent) {
+            try { this.term.handleMediaEvent?.(data.slice(1)); } catch { /* media is best-effort */ }
             return;
         }
         let sequence: number | undefined;
@@ -859,6 +878,15 @@ export class WebTTY {
         // Historical queries must never send replies into the current PTY.
         if (this.replayActive || this.stopped) return;
         this.inputSender.input(input);
+    }
+
+    private sendMediaControl(msg: string) {
+        const encoder = new TextEncoder();
+        if (encoder.encode(msg).length + 1 > this.bufSize) {
+            console.warn('[Media] Control message exceeds server buffer size, dropping.');
+            return;
+        }
+        this.sendIfOpen(msgMediaControl + msg);
     }
 
     private sendUploadFile(msg: string) {

@@ -1,12 +1,13 @@
 {
   "name": "@gotty/terminal-core",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": false,
   "type": "module",
   "main": "webtty.ts",
   "types": "webtty.ts",
   "files": [
     "webtty.ts",
+    "media.ts",
     "paste.ts",
     "geometry.ts",
     "viewport-follow.ts",
@@ -38,7 +39,8 @@
     "./keyboard-viewport": "./keyboard-viewport.ts",
     "./mobile-key-layout": "./mobile-key-layout.ts",
     "./fonts": "./fonts.ts",
-    "./font-rendering": "./font-rendering.ts"
+    "./font-rendering": "./font-rendering.ts",
+    "./media": "./media.ts"
   },
   "license": "MIT"
 }

@@ -131,6 +131,13 @@ func (server *Server) handleClientInput(client *Client, message []byte) {
 			return
 		}
 		server.sessionManager.HandleClientResize(client, resizeReq)
+	case '6': // Media playback control
+		if !server.options.PermitWrite {
+			return
+		}
+		if len(message) > 1 {
+			server.handleClientMedia(client, message[1:])
+		}
 	case '7': // Upload file
 		if !server.options.PermitWrite {
 			return
