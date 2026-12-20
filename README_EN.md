@@ -56,7 +56,27 @@ Alternatively, start `gotty -w bash` and open the Hub panel at the top right. On
 
 Within one account, Hub trims surrounding whitespace and ignores ASCII case. An online instance blocks duplicate registrations. An updated Hub lets a newly registered device reuse an offline name such as `2222`. The previous device keeps its own ID, credentials and grants and reconnects under a name such as `2222 [random suffix]`. Manual renames still require a unique name.
 
-Use `GOTTY_HUB_URL`, `GOTTY_HUB_USER`, `GOTTY_HUB_NAME` or the config settings `hub_url`, `hub_user`, `hub_name`. A configured URL requests a connection on startup even if previously paused. GoTTY retries network failures in the background while the local terminal stays available. Without a URL it respects the saved binding and pause state.
+### Startup configuration
+
+Set these options on the **GoTTY host**. For each setting, command-line flags take precedence over environment variables, which take precedence over the config file.
+
+| Flag | Environment variable | Config key | When omitted |
+| --- | --- | --- | --- |
+| `--hub-url` | `GOTTY_HUB_URL` | `hub_url` | Respect the saved binding and pause state |
+| `--hub-user` | `GOTTY_HUB_USER` | `hub_user` | `admin` |
+| `--hub-name` | `GOTTY_HUB_NAME` | `hub_name` | Actual listening port, including the assigned port for `-p 0` |
+
+A single line in the GoTTY configuration file enables automatic connection.
+
+```hcl
+hub_url = "https://hub.example.com"
+```
+
+Use only a scheme, host and optional port, such as `http://192.168.1.10:8088`. Omit paths, credentials, query strings and fragments. Setting a username or display name requires a URL. A configured URL conflicts with `--hub-disabled`.
+
+**Restarts and retries**
+
+With a URL configured, each startup requests a connection even after a manual disconnect. Remove all three settings to keep a paused connection paused across restarts. GoTTY retries network failures in the background while the local terminal remains available. If the account is missing or the name is taken, check the account and device status, edit the panel and retry.
 
 ## Features
 
