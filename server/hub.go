@@ -50,6 +50,8 @@ type hubManager struct {
 	ctx              context.Context
 	mu               sync.Mutex
 	managementMu     sync.Mutex
+	startup          *hubRequest
+	port             string
 	binding          hubBinding
 	pending          hubBinding
 	path             string
@@ -163,12 +165,15 @@ func (h *hubManager) authorize(r *http.Request) bool {
 	return h.server.authorizeControlRequest(r)
 }
 func (h *hubManager) validateHub(raw string) (string, error) {
+	return parseHubURL(raw, h.server.options.HubAllowHTTP)
+}
+func parseHubURL(raw string, allowHTTP bool) (string, error) {
 	raw = strings.TrimSpace(raw)
 	u, e := url.Parse(raw)
-	if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "" {
+	if e != nil || u.Hostname() == "" || u.ForceQuery || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "" {
 		return "", errors.New("Hub URL must be an origin")
 	}
-	if u.Scheme != "https" && !(h.server.options.HubAllowHTTP && u.Scheme == "http") {
+	if u.Scheme != "https" && !(allowHTTP && u.Scheme == "http") {
 		return "", errors.New("HTTPS required")
 	}
 	return strings.TrimRight(raw, "/"), nil
@@ -287,10 +292,19 @@ func (h *hubManager) run() {
 		if h.ctx.Err() != nil {
 			return
 		}
+		ready, retry := h.tryStartup()
+		if !ready && !retry {
+			select {
+			case <-h.ctx.Done():
+				return
+			case <-h.wake:
+				continue
+			}
+		}
 		h.mu.Lock()
 		b := h.binding
 		h.mu.Unlock()
-		if b.Instance != "" && !b.Paused {
+		if ready && b.Instance != "" && !b.Paused {
 			e := h.connect(b)
 			h.mu.Lock()
 			h.online = false
@@ -398,7 +412,8 @@ func (h *hubManager) connect(b hubBinding) error {
 		return e
 	}
 	var hello struct {
-		Protocol int `json:"protocol"`
+		Protocol int    `json:"protocol"`
+		Name     string `json:"name"`
 	}
 	if first.Kind != "hello_ack" || json.Unmarshal(first.Data, &hello) != nil || hello.Protocol != 1 {
 		return errors.New("protocol rejected")
@@ -407,6 +422,14 @@ func (h *hubManager) connect(b hubBinding) error {
 	if ctx.Err() != nil || h.binding.Instance != b.Instance || h.binding.Paused {
 		h.mu.Unlock()
 		return ctx.Err()
+	}
+	// A newer Hub may have moved our name aside while this device was offline.
+	if hello.Name != "" && hello.Name != b.Name && h.binding.Name == b.Name {
+		h.binding.Name = hello.Name
+		if err := h.saveLocked(); err != nil {
+			h.binding.Name = b.Name
+			log.Printf("Cannot persist updated Hub display name: %v", err)
+		}
 	}
 	h.online = true
 	h.superseded = false

@@ -8,7 +8,7 @@ let problem = '';
 let posted: Record<string, unknown>[];
 beforeEach(() => {
   document.body.innerHTML = '';
-  state = {url:'',username:'',name:'',instance_id:'',online:false}; posted = []; problem = '';
+  state = {url:'',username:'admin',name:'2222',instance_id:'',online:false}; posted = []; problem = '';
   vi.stubGlobal('gotty_hub_enabled', true);
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     if (path.endsWith('/-/hub-status')) return {ok:true,json:async()=>({color:'gray'})};
@@ -17,7 +17,7 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body)); posted.push(body);
       if (problem) return {ok:false,json:async()=>({error:'instance_name_exists',message:problem})};
       if (body.Action === 'disconnect') state = {...state,paused:true,online:false};
-      else state = {url:body.URL,username:body.Username,name:body.Name || 'generated-name',instance_id:'device-1',online:true,paused:false};
+      else state = {url:body.URL,username:body.Username,name:body.Name || '2222',instance_id:'device-1',online:true,paused:false};
     }
     return {ok:true,json:async()=>({...state})};
   }));
@@ -27,6 +27,16 @@ afterEach(() => {cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
 const field = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('#gotty-hub-panel button')].find(button=>button.textContent===label)!;
 async function open() {fireEvent.click(document.getElementById('gotty-hub-btn')!);await vi.waitFor(()=>expect(button('接入 Hub')?.disabled ?? button('编辑')?.disabled).toBe(false));}
+
+it('accepts just a URL using the server defaults, independently of the browser port', async () => {
+  await open();
+  expect(field('Username').required).toBe(false);
+  expect(field('Username').value).toBe('admin');
+  expect(field('Name').value).toBe('2222');
+  field('URL').value='https://hub.example.org';
+  fireEvent.submit(document.querySelector('#gotty-hub-panel form')!);
+  await vi.waitFor(()=>expect(posted[0]).toMatchObject({URL:'https://hub.example.org', Username:'admin', Name:'2222'}));
+});
 
 it('opens beside the toolbar, submits the optional name, and locks a successful binding', async () => {
   await open();

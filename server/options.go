@@ -5,6 +5,9 @@ import (
 )
 
 type Options struct {
+	HubURL       string `hcl:"hub_url" flagName:"hub-url" flagDescribe:"Register with this Hub HTTP(S) origin on startup"`
+	HubUser      string `hcl:"hub_user" flagName:"hub-user" flagDescribe:"Hub username for --hub-url (default: admin)"`
+	HubName      string `hcl:"hub_name" flagName:"hub-name" flagDescribe:"Hub display name for --hub-url (default: listening port)"`
 	HubDisabled  bool   `hcl:"hub_disabled" flagName:"hub-disabled" flagDescribe:"Disable GoTTY Hub registration and connector (enabled by default)" default:"false"`
 	HubStateFile string `hcl:"hub_state_file" flagName:"hub-state-file" flagDescribe:"Private Hub binding file (default: isolated by listening address, port and path)" default:""`
 	HubAllowHTTP bool   `hcl:"hub_allow_http" flagName:"hub-allow-http" flagDescribe:"Allow HTTP Hub addresses as well as HTTPS (set false to require HTTPS)" default:"true"`
@@ -140,7 +143,23 @@ type Preferences struct {
 	ColorPaletteOverrides []string `hcl:"color_palette_overrides"`
 }
 
+func (options *Options) hubRequest() hubRequest {
+	return hubRequest{URL: options.HubURL, Username: options.HubUser, Name: options.HubName}
+}
+
 func (options *Options) Validate() error {
+	if options.HubURL == "" && (options.HubUser != "" || options.HubName != "") {
+		return errors.New("--hub-user and --hub-name require --hub-url")
+	}
+	if options.HubURL != "" {
+		if options.HubDisabled {
+			return errors.New("--hub-url cannot be combined with --hub-disabled")
+		}
+		v := options.hubRequest()
+		if problem := v.normalize(options.HubAllowHTTP, options.Port); problem != nil {
+			return errors.New(problem.message)
+		}
+	}
 	if options.EnableTLSClientAuth && !options.EnableTLS {
 		return errors.New("TLS client authentication is enabled, but TLS is not enabled")
 	}

@@ -1,5 +1,6 @@
 ## Fork updates (unreleased)
 
+* Connect to Hub on startup with `--hub-url`, optionally setting `--hub-user` and `--hub-name`. The CLI and panel default to `admin` and the listening port. Updated Hub servers allow new registrations to reuse offline names while preserving the previous device under a suffixed name.
 * Terminal commands now use the system account’s home directory by default. Use `--home-dir inherit` to preserve a launcher’s custom `HOME`, or pass an absolute path. GoTTY config and Hub state stay in their existing locations.
 * Start `bash` and `bash -i` as [interactive login shells](README_EN.md#terminal-home-and-bash-startup) by default. Use `--login-shell=false` for ordinary interactive Bash startup. Scripts and other commands keep their arguments.
 * Add [`--work-dir`](README_EN.md#initial-working-directory), `GOTTY_WORK_DIR` and `work_dir` to select the initial directory without changing `HOME`. **All commands now default to `$HOME`**, including scripts. Use `--work-dir .` to keep the directory where GoTTY was launched.

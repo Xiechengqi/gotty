@@ -19,6 +19,11 @@
 //          Override with GOTTY_WORK_DIR or --work-dir (highest priority).
 // work_dir = "~/projects"
 
+// [string] Set hub_url to connect on startup. The other two fields are optional.
+// hub_url = "https://hub.example.com"
+// hub_user = "admin"
+// hub_name = ""  // Defaults to the actual listening port.
+
 // [bool] Permit clients to write to the TTY
 // permit_write = false
 

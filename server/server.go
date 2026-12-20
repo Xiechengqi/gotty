@@ -214,11 +214,6 @@ func (server *Server) Run(ctx context.Context, options ...RunOption) error {
 		}
 	}
 
-	if !server.options.HubDisabled {
-		server.hub.cancelRun = cancel
-		hubRunning = true
-		go server.hub.run()
-	}
 	go server.sessionManager.Run()
 	go server.readSlaveOutput(cctx, slave, server.sessionManager.Generation())
 
@@ -311,6 +306,16 @@ func (server *Server) Run(ctx context.Context, options ...RunOption) error {
 		}
 	}
 
+	if !server.options.HubDisabled {
+		_, server.hub.port, _ = net.SplitHostPort(listeners[0].Addr().String())
+		if server.options.HubURL != "" {
+			target := server.options.hubRequest()
+			server.hub.startup = &target
+		}
+		server.hub.cancelRun = cancel
+		hubRunning = true
+		go server.hub.run()
+	}
 	srvErr := make(chan error, len(listeners))
 	for _, listener := range listeners {
 		l := listener // capture

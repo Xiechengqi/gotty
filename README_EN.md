@@ -43,6 +43,21 @@ https://gotty-<suffix>.httptunnel.top
 
 The project implements an HTTP / WebSocket web terminal and sharing flow. It does not implement raw TCP tunneling, SSH reverse forwarding, multi-user/team authorization, or an orchestration platform.
 
+## Connect to GoTTY Hub
+
+Pass `--hub-url` to register on startup. The username defaults to `admin` and the display name defaults to the actual GoTTY listening port. The first example registers `2222` under `admin`. The second sets both fields explicitly.
+
+```bash
+gotty -w -p 2222 --hub-url https://hub.example.com bash
+gotty -w -p 2222 --hub-url https://hub.example.com --hub-user alice --hub-name dev bash
+```
+
+Alternatively, start `gotty -w bash` and open the Hub panel at the top right. Only the Hub root URL is required. You can edit the prefilled username and display name. The account must exist. Registration requires no Hub password, so verify the target account before sharing a writable terminal.
+
+Within one account, Hub trims surrounding whitespace and ignores ASCII case. An online instance blocks duplicate registrations. An updated Hub lets a newly registered device reuse an offline name such as `2222`. The previous device keeps its own ID, credentials and grants and reconnects under a name such as `2222 [random suffix]`. Manual renames still require a unique name.
+
+Use `GOTTY_HUB_URL`, `GOTTY_HUB_USER`, `GOTTY_HUB_NAME` or the config settings `hub_url`, `hub_user`, `hub_name`. A configured URL requests a connection on startup even if previously paused. GoTTY retries network failures in the background while the local terminal stays available. Without a URL it respects the saved binding and pause state.
+
 ## Features
 
 - Publish any local command as a web terminal: `bash`, `top`, `vim`, `python`, operational scripts, or interactive CLIs.
@@ -342,6 +357,7 @@ Clients share one terminal grid. The default adaptive policy prefers visible des
 | ASR | `enable-asr`, `asr-backend`, `asr-hold-ms`, `asr-hotkey` |
 | Web restart | `restart-mode` |
 | Sharing | `share-enabled`, `share-server-url`, `share-client-path`, `share-runtime-dir`, `share-registry-file`, `share-instance-id`, `share-restore-active`, `share-max-active` |
+| Hub connection | `hub-url`, `hub-user`, `hub-name`, `hub-disabled`, `hub-state-file`, `hub-allow-http` |
 | Command process | [`home-dir`, `login-shell`](#terminal-home-and-bash-startup), [`work-dir`](#initial-working-directory), `close-signal`, `close-timeout` |
 
 ## Build

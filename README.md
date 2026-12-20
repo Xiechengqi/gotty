@@ -45,9 +45,22 @@ https://gotty-<suffix>.httptunnel.top
 
 ## 接入 GoTTY Hub
 
-使用 `gotty --permit-write bash` 启动后，点击终端页面右上角“接入 Hub”，在按钮旁展开的面板中填写 Hub 的 HTTP(S) 地址和已注册的用户名；可选填写“Hub 中显示的名字”，留空自动生成。同一用户下不能注册同名实例，名称会去除首尾空白，ASCII 字母不区分大小写。用户名不存在时，页面提示先到 Hub Web 注册并提供链接。Hub 默认开启，可用 `--hub-disabled` 关闭（环境变量 `GOTTY_HUB_DISABLED=true` 或配置 `hub_disabled = true`）；`--permit-write` 仍控制远程终端是否可写，观察者始终只读。
+启动时指定 `--hub-url` 即可自动接入。用户名默认为 `admin`，显示名默认为 GoTTY 的实际监听端口。下面的第一条命令会在 `admin` 名下注册 `2222`，第二条命令指定账号和显示名。
 
-绑定及设备凭据按监听地址、端口和基路径分别保存在权限 `0600` 的 `~/.gotty/hub/<标识>.json`；若 `~/.gotty` 是已有配置文件，则使用 `~/.gotty-hub-bindings/<标识>.json`。重启保持同一身份，可通过 `--hub-state-file` 固定文件路径；同一文件被另一个进程占用时，在启动用户命令前报错。旧 `~/.gotty/hub.json` / `~/.gotty-hub.json` 会保留且不自动复用：先核对其 instance_id 属于哪个实例，只给该实例显式指定旧文件；其他实例独立接入，避免再次顶替。已有 GoTTY 密码时自动复用登录态；无密码且启用 Hub 时，主站访问者可以配置绑定，公开分享页面不能查看或管理 Hub 配置。成功后显示绿色“接入 Hub 地址 成功”提示，输入框变为只读；“编辑”可修改配置和显示名字，“重新接入”复用原实例身份，“断开”立即停止隧道并持久保留配置，重启 GoTTY 后也不会自动恢复已断开的连接。修改 Hub 地址或用户名失败时保留原绑定；跨 Hub 切换后原 Hub 中的记录保持离线，可在原 Hub 解绑。设备请求失败可直接重试，不需要验证码、Hub 密码或额外管理令牌。
+```bash
+gotty -w -p 2222 --hub-url https://hub.example.com bash
+gotty -w -p 2222 --hub-url https://hub.example.com --hub-user alice --hub-name dev bash
+```
+
+也可启动 `gotty -w bash` 后点击右上角“接入 Hub”。只需填写 Hub 根地址，可修改预填的用户名和显示名。用户名必须已存在，设备注册无需提供 Hub 密码。请确认目标账号可信，尤其是在允许写入的终端上。
+
+同一账号下，名字去除首尾空白后按 ASCII 大小写不敏感匹配。在线同名会拒绝注册。新版 Hub 允许新设备复用离线实例的名字，例如新设备使用 `2222`，旧设备改为 `2222 [随机后缀]`。两台设备的身份、凭据和授权相互独立。旧设备重新连接后使用带后缀的名字。该规则仅适用于新注册，手动改名仍要求名字唯一。
+
+也可通过环境变量 `GOTTY_HUB_URL`、`GOTTY_HUB_USER`、`GOTTY_HUB_NAME` 或配置文件 `hub_url`、`hub_user`、`hub_name` 指定。启动时配置地址会主动接入并恢复已暂停的目标。网络异常会在后台重试，本地终端仍可用。未指定地址时沿用已保存的绑定和暂停状态。
+
+Hub 默认开启，可用 `--hub-disabled` 关闭（环境变量 `GOTTY_HUB_DISABLED=true` 或配置 `hub_disabled = true`）；`--permit-write` 仍控制远程终端是否可写，观察者始终只读。
+
+绑定及设备凭据按监听地址、端口和基路径分别保存在权限 `0600` 的 `~/.gotty/hub/<标识>.json`；若 `~/.gotty` 是已有配置文件，则使用 `~/.gotty-hub-bindings/<标识>.json`。重启保持同一身份，可通过 `--hub-state-file` 固定文件路径；同一文件被另一个进程占用时，在启动用户命令前报错。旧 `~/.gotty/hub.json` / `~/.gotty-hub.json` 会保留且不自动复用：先核对其 instance_id 属于哪个实例，只给该实例显式指定旧文件；其他实例独立接入，避免再次顶替。已有 GoTTY 密码时自动复用登录态；无密码且启用 Hub 时，主站访问者可以配置绑定，公开分享页面不能查看或管理 Hub 配置。成功后显示绿色“接入 Hub 地址 成功”提示，输入框变为只读；“编辑”可修改配置和显示名字，“重新接入”复用原实例身份，“断开”立即停止隧道并持久保留配置，没有配置 `--hub-url` 时重启也会保持断开。修改 Hub 地址或用户名失败时保留原绑定；跨 Hub 切换后原 Hub 中的记录保持离线，可在原 Hub 解绑。设备请求失败可直接重试，不需要验证码、Hub 密码或额外管理令牌。
 
 GoTTY 默认支持 HTTP 和 HTTPS Hub，分别主动通过 WS 或 WSS 连接，终端直接复用本地 PTY 会话；Hub 连接不代理本地 HTTP 地址。Hub 与 GoTTY 使用相同的 Nord 默认主题、内置 DejaVu Sans Mono 字体、14px 默认字号和显示偏好翻译，远程字号、光标和回滚行数经专用终端通道传递。Hub 通过“设置 → 终端设置”统一管理当前账号的主题、字号和字体，终端右侧提供连接数、刷新、清屏、原生文件上传、重启和实例设置；重启与分享管理仅实例所有者可用，观察者保持只读。状态点在本地页面和 Hub 间同步：红色为正在查看、黄色为未查看时有新输出、绿色为输出已停止但尚未查看、灰色为无未读输出。可用 `--hub-allow-http=false` 仅允许 HTTPS Hub。
 
@@ -348,6 +361,7 @@ preferences {
 | ASR | `enable-asr`、`asr-backend`、`asr-hold-ms`、`asr-hotkey` |
 | Web 重启 | `restart-mode` |
 | 分享 | `share-enabled`、`share-server-url`、`share-client-path`、`share-runtime-dir`、`share-registry-file`、`share-instance-id`、`share-restore-active`、`share-max-active` |
+| Hub 接入 | `hub-url`、`hub-user`、`hub-name`、`hub-disabled`、`hub-state-file`、`hub-allow-http` |
 | 命令进程 | [`home-dir`、`login-shell`](#终端主目录与-bash-启动)、[`work-dir`](#初始工作目录)、`close-signal`、`close-timeout` |
 
 ## 构建

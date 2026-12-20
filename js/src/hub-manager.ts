@@ -48,8 +48,8 @@ export function initHubManager(basePath: string, authToken: string): () => void 
         input.autocomplete = name === 'Username' ? 'username' : 'off'; wrap.append(input); form.append(wrap); return input;
     }
     const url = field('Hub 地址', 'URL', 'url', true); url.placeholder = 'http://hub.example.com:8088';
-    const username = field('用户名', 'Username', 'text', true); username.maxLength = 64;
-    const name = field('Hub 中显示的名字（可选）', 'Name', 'text', false); name.maxLength = 80; name.placeholder = '留空自动生成';
+    const username = field('用户名（可选）', 'Username', 'text', false); username.maxLength = 64; username.placeholder = 'admin';
+    const name = field('Hub 中显示的名字（可选）', 'Name', 'text', false); name.maxLength = 80; name.placeholder = '留空使用 GoTTY 监听端口';
     const connection = document.createElement('p'); connection.textContent = '正在读取配置…'; form.append(connection);
     const status = document.createElement('p'); status.className = 'hub-result'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); form.append(status);
     const register = document.createElement('a'); register.textContent = '前往 Hub Web 注册'; register.target = '_blank'; register.rel = 'noopener noreferrer'; register.hidden = true; form.append(register);
@@ -71,7 +71,7 @@ export function initHubManager(basePath: string, authToken: string): () => void 
     function result(text: string, tone = '') {status.textContent = text; status.dataset.tone = tone; status.setAttribute('role', tone === 'error' ? 'alert' : 'status'); position();}
     function render(value: HubState, restore = false) {
         saved = value; const bound = !!value.instance_id;
-        if (restore) {url.value = value.url || ''; username.value = value.username || ''; name.value = value.name || '';}
+        if (restore) {url.value = value.url || ''; username.value = value.username || 'admin'; name.value = value.name || '';}
         const readonly = bound && !editing;
         for (const field of [url, username, name]) {field.readOnly = readonly; field.disabled = submitting;}
         submit.textContent = readonly ? '编辑' : '接入 Hub'; submit.type = readonly ? 'button' : 'submit'; submit.disabled = submitting;

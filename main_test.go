@@ -227,3 +227,42 @@ login_shell = false`), 0600); err != nil {
 		})
 	}
 }
+
+func TestHubStartupFlags(t *testing.T) {
+	for _, key := range []string{"GOTTY_HUB_URL", "GOTTY_HUB_USER", "GOTTY_HUB_NAME", "GOTTY_HUB_DISABLED", "GOTTY_HUB_ALLOW_HTTP"} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		args  []string
+		valid bool
+	}{
+		{nil, true},
+		{[]string{"--hub-url", "https://hub.example"}, true},
+		{[]string{"--hub-url", "http://hub.example", "--hub-user", "alice", "--hub-name", "2222"}, true},
+		{[]string{"--hub-user", "alice"}, false},
+		{[]string{"--hub-name", "2222"}, false},
+		{[]string{"--hub-url", "http://hub.example", "--hub-allow-http=false"}, false},
+		{[]string{"--hub-url", "https://hub.example", "--hub-disabled"}, false},
+		{[]string{"--hub-url", "https://hub.example", "--hub-user", "?"}, false},
+		{[]string{"--hub-url", "https://hub.example/path"}, false},
+	} {
+		opts := &server.Options{}
+		if err := utils.ApplyDefaultValues(opts); err != nil {
+			t.Fatal(err)
+		}
+		flags, mapping, err := utils.GenerateFlags(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app := &cli.App{Flags: flags, Action: func(c *cli.Context) error {
+			utils.ApplyFlags(flags, mapping, c, opts)
+			return opts.Validate()
+		}}
+		if err := app.Run(append([]string{"gotty"}, tc.args...)); (err == nil) != tc.valid {
+			t.Errorf("args %q: %v", tc.args, err)
+		}
+	}
+}
