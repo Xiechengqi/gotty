@@ -1,5 +1,7 @@
 ## Fork updates (unreleased)
 
+* Terminal commands now use the system account’s home directory by default. Use `--home-dir inherit` to preserve a launcher’s custom `HOME`, or pass an absolute path. GoTTY config and Hub state stay in their existing locations.
+* Start `bash` and `bash -i` as [interactive login shells](README_EN.md#terminal-home-and-bash-startup) by default. Use `--login-shell=false` for ordinary interactive Bash startup. Scripts and other commands keep their arguments.
 * Add [`--work-dir`](README_EN.md#initial-working-directory), `GOTTY_WORK_DIR` and `work_dir` to select the initial directory without changing `HOME`. **All commands now default to `$HOME`**, including scripts. Use `--work-dir .` to keep the directory where GoTTY was launched.
 * Add four file views, keyboard navigation, image rotation, source highlighting, per-tab favorites, file actions and authenticated range playback through updated Hub instances.
 * Enable the [file browser](README_EN.md#file-browser-and-quick-look) by default for writable GoTTY and Hub terminals. Writes and permanent deletion are enabled by default under `/` with the service account’s permissions. Set `--file-browser-write=false` to disable all file browser writes or `--file-browser-delete=false` to disable deletion alone. Set `--file-browser-root` to narrow access or `--file-browser=false` to disable it. Browse folders, preview files with Quick Look and download from the selected instance without shell setup.

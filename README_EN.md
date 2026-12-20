@@ -123,9 +123,33 @@ gotty \
 
 `--credential` enables Basic Auth. For public access, use authentication, HTTPS, or a controlled private entry point.
 
+## Terminal home and Bash startup
+
+By default, GoTTY sets `HOME` for all terminal commands to the home directory registered for the system account running GoTTY. For example, when iVNC assigns a separate application home to a service running as root, the terminal uses root’s account home (usually `/root`). If the account lookup cannot provide a home, GoTTY inherits the launcher’s `HOME`. GoTTY config and Hub state files stay in their existing locations.
+
+| Goal | Command |
+| --- | --- |
+| Start a login Bash in a project with the account home | `gotty -w --work-dir /data/projects bash` |
+| Choose an existing home directory | `gotty -w --home-dir /home/alice bash` |
+| Keep the launcher’s HOME and previous non-login behavior | `gotty -w --home-dir inherit --login-shell=false bash` |
+
+**Check launcher isolation when upgrading.** Set `--home-dir inherit` explicitly if your application relies on a private `HOME`. Choosing a directory does not switch users. Only use trusted directories because the shell runs startup files with the service account’s privileges.
+
+GoTTY starts plain `bash` and `bash -i` as `bash --login -i` by default. Bash reads `/etc/profile`, then the first readable file among `~/.bash_profile`, `~/.bash_login` and `~/.profile`, in that order. To load `~/.bashrc`, check the selected profile for a block like this before adding one.
+
+```sh
+if [ -n "$BASH_VERSION" ] && [ -r "$HOME/.bashrc" ]; then
+    . "$HOME/.bashrc"
+fi
+```
+
+Startup files can change `HOME` and the current directory. Run `shopt login_shell`, `echo "$HOME"` and `pwd` in the terminal to verify the result. GoTTY preserves the arguments of `bash -c`, scripts, Bash with other options and other commands.
+
+You can also set `--home-dir` and `--login-shell` via `GOTTY_HOME_DIR` and `GOTTY_LOGIN_SHELL`, or via `home_dir` and `login_shell` in the config file. Flags take precedence over environment variables, which take precedence over the config file.
+
 ## Initial working directory
 
-`--work-dir` sets the starting directory for every terminal command. The child process inherits GoTTY’s `HOME` unchanged. These examples assume you launch GoTTY from `/opt/gotty` with `HOME=/home/alice`.
+`--work-dir` sets the starting directory for every terminal command. It leaves the terminal’s `HOME` unchanged. These examples assume you launch GoTTY from `/opt/gotty` with `HOME=/home/alice`.
 
 | Command | Initial `pwd` | Directory after `cd` |
 | --- | --- | --- |
@@ -136,7 +160,7 @@ gotty \
 
 **Precedence** runs from the `--work-dir` flag to the `GOTTY_WORK_DIR` environment variable to the `work_dir` config setting. An empty or omitted setting defaults to `$HOME`. If `HOME` is also empty, GoTTY uses its launch directory.
 
-- Relative paths resolve from GoTTY’s launch directory. A config entry such as `work_dir = "~/projects"` expands using GoTTY’s `HOME`. If `HOME` is unset, use an absolute path or `.`.
+- Relative paths resolve from GoTTY’s launch directory. A config entry such as `work_dir = "~/projects"` expands using the terminal’s `HOME`. If `HOME` is unset, use an absolute path or `.`.
 - The directory must exist and the service account must be able to enter it. GoTTY reports an error at startup if the path is invalid. It never creates the directory.
 - Reconnecting to a running terminal preserves its current directory. Restarting the terminal process restores the initial directory.
 - `--file-browser-root` controls file browser access separately. Docker uses paths and `HOME` inside the container. Mount host directories explicitly to access them.
@@ -278,6 +302,8 @@ Example:
 ```hcl
 address = "0.0.0.0"
 port = "8080"
+home_dir = ""
+login_shell = true
 work_dir = ""
 permit_write = true
 enable_basic_auth = true
@@ -316,7 +342,7 @@ Clients share one terminal grid. The default adaptive policy prefers visible des
 | ASR | `enable-asr`, `asr-backend`, `asr-hold-ms`, `asr-hotkey` |
 | Web restart | `restart-mode` |
 | Sharing | `share-enabled`, `share-server-url`, `share-client-path`, `share-runtime-dir`, `share-registry-file`, `share-instance-id`, `share-restore-active`, `share-max-active` |
-| Command process | [`work-dir`](#initial-working-directory), `close-signal`, `close-timeout` |
+| Command process | [`home-dir`, `login-shell`](#terminal-home-and-bash-startup), [`work-dir`](#initial-working-directory), `close-signal`, `close-timeout` |
 
 ## Build
 

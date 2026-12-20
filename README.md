@@ -131,9 +131,33 @@ gotty \
 
 `--credential` 会启用 Basic Auth。生产环境公开访问时建议至少使用认证、HTTPS 或受控内网入口。
 
+## 终端主目录与 Bash 启动
+
+默认情况下，GoTTY 为所有终端命令设置运行账号在系统中登记的主目录作为 `HOME`。例如，iVNC 为应用分配了单独的 `HOME`，但 GoTTY 以 root 运行时，终端仍会使用该账号的主目录（通常为 `/root`）。查询不到账号主目录时，终端沿用父进程的 `HOME`。GoTTY 自身的配置文件和 Hub 状态文件位置保持不变。
+
+| 目的 | 启动命令 |
+| --- | --- |
+| 使用账号主目录，在项目中启动登录式 Bash | `gotty -w --work-dir /data/projects bash` |
+| 指定已有的主目录 | `gotty -w --home-dir /home/alice bash` |
+| 保留启动器的 HOME 和原来的非登录模式 | `gotty -w --home-dir inherit --login-shell=false bash` |
+
+**升级时请检查启动器的隔离设置。** 如果应用依赖自身的 `HOME`，请显式设置 `--home-dir inherit`。指定目录不会切换系统账号。Shell 会以 GoTTY 运行账号的权限执行启动文件，请仅使用可信目录。
+
+直接运行 `bash` 或 `bash -i` 时，GoTTY 默认启动 `bash --login -i`。Bash 读取 `/etc/profile`，再按顺序读取 `~/.bash_profile`、`~/.bash_login`、`~/.profile` 中第一个可读的文件。要加载 `~/.bashrc`，请确认该登录文件已包含类似以下的逻辑，避免重复加载。
+
+```sh
+if [ -n "$BASH_VERSION" ] && [ -r "$HOME/.bashrc" ]; then
+    . "$HOME/.bashrc"
+fi
+```
+
+启动文件可以自行更改 `HOME` 和当前目录。可在终端执行 `shopt login_shell`、`echo "$HOME"` 和 `pwd` 核对结果。`bash -c`、脚本、带其他选项的 Bash 和其他命令保留原始参数。
+
+`--home-dir` 和 `--login-shell` 也可通过 `GOTTY_HOME_DIR`、`GOTTY_LOGIN_SHELL` 或配置文件中的 `home_dir`、`login_shell` 设置。命令行优先于环境变量，环境变量优先于配置文件。
+
 ## 初始工作目录
 
-`--work-dir` 指定所有终端命令的初始目录。子进程原样继承 GoTTY 的 `HOME`。例如，在 `/opt/gotty` 下启动 GoTTY，且 `HOME=/home/alice`，以下命令会得到不同的初始目录。
+`--work-dir` 指定所有终端命令的初始目录。它不会更改终端的 `HOME`。例如，在 `/opt/gotty` 下启动 GoTTY，且 `HOME=/home/alice`，以下命令会得到不同的初始目录。
 
 | 启动命令 | 初始 `pwd` | 执行 `cd` 后的目录 |
 | --- | --- | --- |
@@ -144,7 +168,7 @@ gotty \
 
 **配置优先级**从高到低为命令行 `--work-dir`、环境变量 `GOTTY_WORK_DIR`、配置文件中的 `work_dir`。未配置或生效值为空时使用 `$HOME`，若 `HOME` 也为空则使用 GoTTY 启动目录。
 
-- 相对路径以 GoTTY 启动目录为基准。配置文件中的 `work_dir = "~/projects"` 使用 GoTTY 的 `HOME` 展开。未设置 `HOME` 时，请改用绝对路径或 `.`。
+- 相对路径以 GoTTY 启动目录为基准。配置文件中的 `work_dir = "~/projects"` 使用终端的 `HOME` 展开。未设置 `HOME` 时，请改用绝对路径或 `.`。
 - 目录必须存在且运行账号有权进入。路径无效时启动失败，GoTTY 不会创建目录。
 - 重新连接已有终端会保留当前目录。重启终端进程会回到初始目录。
 - `--file-browser-root` 单独控制文件浏览范围。Docker 使用容器内的路径和 `HOME`，访问宿主机目录需要显式挂载。
@@ -284,6 +308,8 @@ curl -X POST \
 ```hcl
 address = "0.0.0.0"
 port = "8080"
+home_dir = ""
+login_shell = true
 work_dir = ""
 permit_write = true
 enable_basic_auth = true
@@ -322,7 +348,7 @@ preferences {
 | ASR | `enable-asr`、`asr-backend`、`asr-hold-ms`、`asr-hotkey` |
 | Web 重启 | `restart-mode` |
 | 分享 | `share-enabled`、`share-server-url`、`share-client-path`、`share-runtime-dir`、`share-registry-file`、`share-instance-id`、`share-restore-active`、`share-max-active` |
-| 命令进程 | [`work-dir`](#初始工作目录)、`close-signal`、`close-timeout` |
+| 命令进程 | [`home-dir`、`login-shell`](#终端主目录与-bash-启动)、[`work-dir`](#初始工作目录)、`close-signal`、`close-timeout` |
 
 ## 构建
 

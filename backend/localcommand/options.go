@@ -24,3 +24,9 @@ func WithWorkDir(dir string) Option {
 		lcmd.cmd.Dir = dir
 	}
 }
+
+func withHomeDir(home string) Option {
+	return func(lcmd *LocalCommand) {
+		lcmd.homeDir = home
+	}
+}

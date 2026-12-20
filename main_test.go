@@ -169,35 +169,51 @@ func TestFileBrowserDefaultsAndOverrides(t *testing.T) {
 	}
 }
 
-func TestWorkDirPrecedence(t *testing.T) {
+func TestTerminalOptionPrecedence(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config")
-	if err := os.WriteFile(config, []byte(`work_dir = "/config"`), 0600); err != nil {
+	if err := os.WriteFile(config, []byte(`work_dir = "/config"
+home_dir = "/home-config"
+login_shell = false`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name, env, want string
+		name            string
+		config          bool
+		env, work, home string
+		login           bool
 		args            []string
 	}{
-		{"config", "", "/config", nil},
-		{"environment", "/env", "/env", nil},
-		{"flag", "/env", "/flag", []string{"--work-dir", "/flag"}},
-		{"explicit reset", "/env", "", []string{"--work-dir="}},
+		{"defaults", false, "", "", "", true, nil},
+		{"config", true, "", "/config", "/home-config", false, nil},
+		{"environment", true, "/env", "/env", "/home-env", true, nil},
+		{"flag", true, "/env", "/flag", "/home-flag", false, []string{"--work-dir", "/flag", "--home-dir", "/home-flag", "--login-shell=false"}},
+		{"explicit reset", true, "/env", "", "", true, []string{"--work-dir=", "--home-dir="}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GOTTY_WORK_DIR", tc.env)
-			if tc.env == "" {
-				if err := os.Unsetenv("GOTTY_WORK_DIR"); err != nil {
+			for _, key := range []string{"GOTTY_HOME_DIR", "GOTTY_WORK_DIR", "GOTTY_LOGIN_SHELL"} {
+				t.Setenv(key, "")
+				if err := os.Unsetenv(key); err != nil {
 					t.Fatal(err)
 				}
 			}
+			if tc.env != "" {
+				t.Setenv("GOTTY_WORK_DIR", tc.env)
+				t.Setenv("GOTTY_HOME_DIR", "/home-env")
+				t.Setenv("GOTTY_LOGIN_SHELL", "true")
+			}
 			opts := &localcommand.Options{}
+			if err := utils.ApplyDefaultValues(opts); err != nil {
+				t.Fatal(err)
+			}
 			flags, mappings, err := utils.GenerateFlags(opts)
 			if err != nil {
 				t.Fatal(err)
 			}
 			app := &cli.App{Flags: flags, Action: func(c *cli.Context) error {
-				if err := applyConfigFile(config, opts); err != nil {
-					return err
+				if tc.config {
+					if err := applyConfigFile(config, opts); err != nil {
+						return err
+					}
 				}
 				utils.ApplyFlags(flags, mappings, c, opts)
 				return nil
@@ -205,8 +221,8 @@ func TestWorkDirPrecedence(t *testing.T) {
 			if err := app.Run(append([]string{"gotty"}, tc.args...)); err != nil {
 				t.Fatal(err)
 			}
-			if opts.WorkDir != tc.want {
-				t.Fatalf("WorkDir = %q, want %q", opts.WorkDir, tc.want)
+			if opts.WorkDir != tc.work || opts.HomeDir != tc.home || opts.LoginShell != tc.login {
+				t.Fatalf("got %+v, want work=%q home=%q login=%v", opts, tc.work, tc.home, tc.login)
 			}
 		})
 	}

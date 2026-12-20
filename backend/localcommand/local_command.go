@@ -21,6 +21,7 @@ const (
 )
 
 type LocalCommand struct {
+	homeDir string
 	command string
 	argv    []string
 
@@ -36,6 +37,7 @@ type LocalCommand struct {
 func New(command string, argv []string, headers map[string][]string, options ...Option) (*LocalCommand, error) {
 	cmd := exec.Command(command, argv...)
 	lcmd := &LocalCommand{
+		homeDir: os.Getenv("HOME"),
 		command: command,
 		argv:    argv,
 
@@ -54,7 +56,7 @@ func New(command string, argv []string, headers map[string][]string, options ...
 	// Factory options already contain an absolute directory. Direct callers
 	// of New may omit WithWorkDir or supply a relative path.
 	if !filepath.IsAbs(cmd.Dir) {
-		dir, err := resolveWorkDir(cmd.Dir)
+		dir, err := resolveWorkDir(cmd.Dir, lcmd.homeDir)
 		if err != nil {
 			return nil, err
 		}
@@ -72,7 +74,13 @@ func New(command string, argv []string, headers map[string][]string, options ...
 		if strings.HasPrefix(e, "TMUX=") || strings.HasPrefix(e, "TMUX_PANE=") {
 			continue
 		}
+		if lcmd.homeDir != "" && strings.HasPrefix(e, "HOME=") {
+			continue
+		}
 		filtered = append(filtered, e)
+	}
+	if lcmd.homeDir != "" {
+		filtered = append(filtered, "HOME="+lcmd.homeDir)
 	}
 	cmd.Env = append(filtered, "TERM=xterm-256color")
 

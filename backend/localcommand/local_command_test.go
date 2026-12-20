@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"os"
+	"os/user"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -108,7 +109,7 @@ func TestShellHome(t *testing.T) {
 	if err := os.Mkdir(project, 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("ENV", "")
 	t.Setenv("PS1", "")
 	for _, tc := range []struct {
@@ -125,7 +126,7 @@ func TestShellHome(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			factory, err := NewFactory("/bin/sh", tc.args, &Options{
-				WorkDir: tc.dir, CloseSignal: int(syscall.SIGHUP), CloseTimeout: 1,
+				HomeDir: home, WorkDir: tc.dir, CloseSignal: int(syscall.SIGHUP), CloseTimeout: 1,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -166,10 +167,15 @@ func TestInheritEmptyOrUnsetHome(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		cmd, err := New("/bin/cat", nil, nil)
+		factory, err := NewFactory("/bin/cat", nil, &Options{HomeDir: "inherit", CloseSignal: int(syscall.SIGHUP)})
 		if err != nil {
 			t.Fatal(err)
 		}
+		slave, err := factory.New(nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := slave.(*LocalCommand)
 		wd, err := os.Getwd()
 		if err != nil || cmd.cmd.Dir != wd {
 			t.Errorf("dir = %q, want launch directory %q (err=%v)", cmd.cmd.Dir, wd, err)
@@ -191,7 +197,7 @@ func TestInvalidWorkDir(t *testing.T) {
 	}
 	t.Setenv("HOME", "")
 	for _, path := range []string{file, filepath.Join(dir, "missing"), "~/src"} {
-		if _, err := NewFactory("/bin/sh", nil, &Options{WorkDir: path}); err == nil || !strings.Contains(err.Error(), "--work-dir") {
+		if _, err := NewFactory("/bin/sh", nil, &Options{HomeDir: "inherit", WorkDir: path}); err == nil || !strings.Contains(err.Error(), "--work-dir") {
 			t.Errorf("work-dir %q: expected directory error, got %v", path, err)
 		}
 	}
@@ -222,6 +228,77 @@ func TestWorkDirOnRestart(t *testing.T) {
 		slave.Close()
 		if got != want {
 			t.Fatalf("command directory = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestTerminalHome(t *testing.T) {
+	parent := t.TempDir()
+	t.Setenv("HOME", parent)
+	account, err := user.Current()
+	if err != nil || !filepath.IsAbs(account.HomeDir) {
+		t.Skip("no account home")
+	}
+	explicit := t.TempDir()
+	for _, tc := range []struct{ setting, want string }{
+		{"", account.HomeDir},
+		{"inherit", parent},
+		{explicit, explicit},
+	} {
+		factory, err := NewFactory("/bin/cat", nil, &Options{
+			HomeDir: tc.setting, WorkDir: ".", CloseSignal: int(syscall.SIGHUP),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slave, err := factory.New(map[string][]string{"home-dir": {"/"}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := slave.(*LocalCommand).cmd.Env
+		slave.Close()
+		var homes []string
+		for _, entry := range env {
+			if strings.HasPrefix(entry, "HOME=") {
+				homes = append(homes, entry)
+			}
+		}
+		if !slices.Equal(homes, []string{"HOME=" + tc.want}) || os.Getenv("HOME") != parent {
+			t.Fatalf("setting %q: child %q, parent HOME=%q", tc.setting, homes, os.Getenv("HOME"))
+		}
+	}
+}
+
+func TestInvalidHomeDir(t *testing.T) {
+	dir := t.TempDir()
+	for _, path := range []string{"relative", filepath.Join(dir, "missing"), "/bin/sh"} {
+		if _, err := NewFactory("bash", nil, &Options{HomeDir: path, WorkDir: "."}); err == nil || !strings.Contains(err.Error(), "--home-dir") {
+			t.Errorf("home-dir %q: expected home directory error, got %v", path, err)
+		}
+	}
+}
+
+func TestLoginShellArgs(t *testing.T) {
+	login := []string{"--login", "-i"}
+	for _, tc := range []struct {
+		command           string
+		enabled           bool
+		args, extra, want []string
+	}{
+		{"bash", true, nil, nil, login},
+		{"/bin/bash", true, []string{"-i"}, nil, login},
+		{"bash", false, nil, nil, nil},
+		{"bash", true, []string{"--login"}, nil, []string{"--login"}},
+		{"bash", true, []string{"--norc", "-i"}, nil, []string{"--norc", "-i"}},
+		{"bash", true, []string{"-c", "pwd"}, nil, []string{"-c", "pwd"}},
+		{"bash", true, []string{"run.sh"}, nil, []string{"run.sh"}},
+		{"bash", true, nil, []string{"-c", "pwd"}, []string{"-c", "pwd"}},
+		{"sh", true, nil, nil, nil},
+		{"tmux", true, []string{"bash"}, nil, []string{"bash"}},
+	} {
+		f := Factory{command: tc.command, argv: tc.args, options: &Options{LoginShell: tc.enabled}}
+		if got := f.commandArgs(tc.extra); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %q + %q: got %q, want %q", tc.command, tc.args, tc.extra, got, tc.want)
 		}
 	}
 }

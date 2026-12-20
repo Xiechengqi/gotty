@@ -4,7 +4,16 @@
 // [string] Port to listen
 // port = "8080"
 
-// [string] Initial directory for all commands. Defaults to $HOME.
+// [string] Terminal HOME defaults to the system account's home directory.
+//          Use "inherit" to keep the launcher's HOME, or an absolute directory.
+//          This does not move GoTTY's config or Hub state.
+// home_dir = ""
+
+// [bool] Start bash and bash -i as interactive login shells.
+//        Bash reads .bashrc only if a login profile sources it.
+// login_shell = true
+
+// [string] Initial directory for all commands. Defaults to the terminal's $HOME.
 //          Relative paths start at GoTTY's launch directory. Use "." to stay there.
 //          The directory must exist. This setting leaves HOME unchanged.
 //          Override with GOTTY_WORK_DIR or --work-dir (highest priority).
