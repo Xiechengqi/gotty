@@ -90,7 +90,7 @@ Publish an interactive shell:
 gotty -w bash
 ```
 
-Common shells such as bash, sh, zsh and fish start in the GoTTY process’s `$HOME`. If `HOME` is empty, GoTTY looks up the service account’s home directory. If the directory is unavailable, the shell stays in the launch directory. Scripts, `bash -c` and other commands keep the launch directory. In Docker, mount the host directory explicitly and set `HOME` to its path inside the container.
+The shell starts in `$HOME` by default. To start in the current project, run `gotty -w --work-dir . bash`. See [Initial working directory](#initial-working-directory).
 
 Use a custom port:
 
@@ -122,6 +122,28 @@ gotty \
 ```
 
 `--credential` enables Basic Auth. For public access, use authentication, HTTPS, or a controlled private entry point.
+
+## Initial working directory
+
+`--work-dir` sets the starting directory for every terminal command. The child process inherits GoTTY’s `HOME` unchanged. These examples assume you launch GoTTY from `/opt/gotty` with `HOME=/home/alice`.
+
+| Command | Initial `pwd` | Directory after `cd` |
+| --- | --- | --- |
+| `gotty -w bash` | `/home/alice` | `/home/alice` |
+| `gotty -w --work-dir /data/projects bash` | `/data/projects` | `/home/alice` |
+| `gotty -w --work-dir . bash` | `/opt/gotty` | `/home/alice` |
+| `gotty -w --work-dir ./src bash` | `/opt/gotty/src` | `/home/alice` |
+
+**Precedence** runs from the `--work-dir` flag to the `GOTTY_WORK_DIR` environment variable to the `work_dir` config setting. An empty or omitted setting defaults to `$HOME`. If `HOME` is also empty, GoTTY uses its launch directory.
+
+- Relative paths resolve from GoTTY’s launch directory. A config entry such as `work_dir = "~/projects"` expands using GoTTY’s `HOME`. If `HOME` is unset, use an absolute path or `.`.
+- The directory must exist and the service account must be able to enter it. GoTTY reports an error at startup if the path is invalid. It never creates the directory.
+- Reconnecting to a running terminal preserves its current directory. Restarting the terminal process restores the initial directory.
+- `--file-browser-root` controls file browser access separately. Docker uses paths and `HOME` inside the container. Mount host directories explicitly to access them.
+
+**Upgrade note**
+
+Scripts and other CLI tools also start in `$HOME` by default. If a script relies on relative paths in the current project, run `gotty --work-dir . ./run.sh`. With systemd, `--work-dir .` uses the service’s `WorkingDirectory`.
 
 ## File browser and Quick Look
 
@@ -256,6 +278,7 @@ Example:
 ```hcl
 address = "0.0.0.0"
 port = "8080"
+work_dir = ""
 permit_write = true
 enable_basic_auth = true
 credential = "user:pass"
@@ -293,7 +316,7 @@ Clients share one terminal grid. The default adaptive policy prefers visible des
 | ASR | `enable-asr`, `asr-backend`, `asr-hold-ms`, `asr-hotkey` |
 | Web restart | `restart-mode` |
 | Sharing | `share-enabled`, `share-server-url`, `share-client-path`, `share-runtime-dir`, `share-registry-file`, `share-instance-id`, `share-restore-active`, `share-max-active` |
-| Command process | `close-signal`, `close-timeout` |
+| Command process | [`work-dir`](#initial-working-directory), `close-signal`, `close-timeout` |
 
 ## Build
 

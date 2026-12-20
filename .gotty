@@ -4,6 +4,12 @@
 // [string] Port to listen
 // port = "8080"
 
+// [string] Initial directory for all commands. Defaults to $HOME.
+//          Relative paths start at GoTTY's launch directory. Use "." to stay there.
+//          The directory must exist. This setting leaves HOME unchanged.
+//          Override with GOTTY_WORK_DIR or --work-dir (highest priority).
+// work_dir = "~/projects"
+
 // [bool] Permit clients to write to the TTY
 // permit_write = false
 

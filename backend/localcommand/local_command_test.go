@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"os"
-	"os/user"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -94,43 +94,59 @@ func TestFactoryNew(t *testing.T) {
 }
 
 func TestShellHome(t *testing.T) {
-	work := t.TempDir()
-	t.Chdir(work)
-	work, err := os.Getwd()
+	// Compare pwd -P against the physical path even on systems with a symlinked TMPDIR.
+	work, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Chdir(work)
 	home := filepath.Join(work, "user home")
 	if err := os.Mkdir(home, 0700); err != nil {
 		t.Fatal(err)
 	}
+	project := filepath.Join(home, "src")
+	if err := os.Mkdir(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
 	t.Setenv("ENV", "")
 	t.Setenv("PS1", "")
 	for _, tc := range []struct {
-		name, home, wantDir string
-		args                []string
+		name, dir, wantDir string
+		args               []string
 	}{
-		{"interactive", home, home, nil},
-		{"missing directory", filepath.Join(work, "missing"), work, nil},
-		{"script", home, work, []string{"-c", "exec /bin/sh"}},
+		{"default", "", home, nil},
+		{"absolute", project, project, nil},
+		{"launch directory", ".", work, nil},
+		{"relative", "./user home/src", project, nil},
+		{"tilde", "~", home, nil},
+		{"home relative", "~/src", project, nil},
+		{"script", "", home, []string{"-c", "exec /bin/sh"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HOME", tc.home)
-			cmd, err := New("/bin/sh", tc.args, nil, WithCloseSignal(syscall.SIGHUP), WithCloseTimeout(time.Second))
+			factory, err := NewFactory("/bin/sh", tc.args, &Options{
+				WorkDir: tc.dir, CloseSignal: int(syscall.SIGHUP), CloseTimeout: 1,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
+			slave, err := factory.New(map[string][]string{"work-dir": {"/"}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := slave.(*LocalCommand)
 			defer cmd.Close()
 			if err := cmd.pty.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cmd.Write([]byte("printf '\\nresult=%s|%s|%s\\n' \"$HOME\" \"$PWD\" \"$(pwd -P)\"\n")); err != nil {
+			const probe = `printf '\nresult=%s|%s|%s|%s\n' "$HOME" "$PWD" "$(pwd -P)" "$(cd && pwd -P)"`
+			if _, err := cmd.Write([]byte(probe + "\n")); err != nil {
 				t.Fatal(err)
 			}
 			scanner := bufio.NewScanner(cmd)
 			for scanner.Scan() {
 				if got := scanner.Text(); strings.HasPrefix(got, "result=") {
-					want := "result=" + tc.home + "|" + tc.wantDir + "|" + tc.wantDir
+					want := "result=" + home + "|" + tc.wantDir + "|" + tc.wantDir + "|" + home
 					if got != want {
 						t.Fatalf("got %q, want %q", got, want)
 					}
@@ -142,21 +158,70 @@ func TestShellHome(t *testing.T) {
 	}
 }
 
-func TestMissingHome(t *testing.T) {
-	t.Setenv("HOME", "")
-	u, err := user.Current()
-	if err != nil || u.HomeDir == "" {
-		t.Skip("no home directory for current user")
+func TestInheritEmptyOrUnsetHome(t *testing.T) {
+	for _, unset := range []bool{false, true} {
+		t.Setenv("HOME", "")
+		if unset {
+			if err := os.Unsetenv("HOME"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd, err := New("/bin/cat", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wd, err := os.Getwd()
+		if err != nil || cmd.cmd.Dir != wd {
+			t.Errorf("dir = %q, want launch directory %q (err=%v)", cmd.cmd.Dir, wd, err)
+		}
+		env := cmd.cmd.Environ()
+		cmd.Close()
+		i := slices.IndexFunc(env, func(e string) bool { return strings.HasPrefix(e, "HOME=") })
+		if unset && i >= 0 || !unset && (i < 0 || env[i] != "HOME=") {
+			t.Errorf("child did not preserve HOME (unset=%v)", unset)
+		}
 	}
-	cmd, err := New("/bin/cat", nil, nil)
+}
+
+func TestInvalidWorkDir(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", "")
+	for _, path := range []string{file, filepath.Join(dir, "missing"), "~/src"} {
+		if _, err := NewFactory("/bin/sh", nil, &Options{WorkDir: path}); err == nil || !strings.Contains(err.Error(), "--work-dir") {
+			t.Errorf("work-dir %q: expected directory error, got %v", path, err)
+		}
+	}
+}
+
+func TestWorkDirOnRestart(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("project", 0700); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.Abs("project")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cmd.Close()
-	for _, entry := range cmd.cmd.Environ() {
-		if entry == "HOME="+u.HomeDir {
-			return
+	factory, err := NewFactory("/bin/cat", nil, &Options{WorkDir: "project", CloseSignal: int(syscall.SIGHUP)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := range 2 {
+		if attempt == 1 {
+			t.Chdir(t.TempDir())
+		}
+		slave, err := factory.New(nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := slave.(*LocalCommand).cmd.Dir
+		slave.Close()
+		if got != want {
+			t.Fatalf("command directory = %q, want %q", got, want)
 		}
 	}
-	t.Fatalf("expected child HOME=%s", u.HomeDir)
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -34,39 +33,33 @@ type LocalCommand struct {
 	writeGate chan struct{}
 }
 
-// Only move interactive shells. Scripts and other commands may rely on
-// paths relative to the directory where GoTTY was launched.
-func shellStartDir(command string, argv []string, home string) string {
-	// A relative executable path would resolve against the new directory.
-	if !filepath.IsAbs(command) || !filepath.IsAbs(home) {
-		return ""
-	}
-	for _, arg := range argv {
-		switch arg {
-		case "-i", "-l", "--login":
-		default:
-			return ""
-		}
-	}
-	switch filepath.Base(command) {
-	case "sh", "ash", "dash", "bash", "zsh", "fish", "ksh", "csh", "tcsh":
-		if info, err := os.Stat(home); err == nil && info.IsDir() && unix.Access(home, unix.X_OK) == nil {
-			return home
-		}
-	}
-	return ""
-}
-
 func New(command string, argv []string, headers map[string][]string, options ...Option) (*LocalCommand, error) {
 	cmd := exec.Command(command, argv...)
-	home := os.Getenv("HOME")
-	needsHome := home == ""
-	if needsHome {
-		if u, err := user.Current(); err == nil {
-			home = u.HomeDir
-		}
+	lcmd := &LocalCommand{
+		command: command,
+		argv:    argv,
+
+		closeSignal:  DefaultCloseSignal,
+		closeTimeout: DefaultCloseTimeout,
+
+		cmd:       cmd,
+		ptyClosed: make(chan struct{}),
+		writeGate: make(chan struct{}, 1),
 	}
-	cmd.Dir = shellStartDir(cmd.Path, argv, home)
+
+	for _, option := range options {
+		option(lcmd)
+	}
+
+	// Factory options already contain an absolute directory. Direct callers
+	// of New may omit WithWorkDir or supply a relative path.
+	if !filepath.IsAbs(cmd.Dir) {
+		dir, err := resolveWorkDir(cmd.Dir)
+		if err != nil {
+			return nil, err
+		}
+		cmd.Dir = dir
+	}
 
 	// Environ updates PWD to match cmd.Dir before we customize the environment.
 	env := cmd.Environ()
@@ -82,9 +75,6 @@ func New(command string, argv []string, headers map[string][]string, options ...
 		filtered = append(filtered, e)
 	}
 	cmd.Env = append(filtered, "TERM=xterm-256color")
-	if needsHome && home != "" {
-		cmd.Env = append(cmd.Env, "HOME="+home)
-	}
 
 	// Combine headers into key=value pairs to set as env vars
 	// Prefix the headers with "http_" so we don't overwrite any other env vars
@@ -100,7 +90,7 @@ func New(command string, argv []string, headers map[string][]string, options ...
 	pty, err := pty.Start(cmd)
 	if err != nil {
 		// todo close cmd?
-		return nil, errors.Wrapf(err, "failed to start command `%s`", command)
+		return nil, errors.Wrapf(err, "failed to start command `%s` in %q", command, cmd.Dir)
 	}
 	pty, err = pollablePTY(pty)
 	if err != nil {
@@ -108,24 +98,7 @@ func New(command string, argv []string, headers map[string][]string, options ...
 		_ = cmd.Wait()
 		return nil, err
 	}
-	ptyClosed := make(chan struct{})
-
-	lcmd := &LocalCommand{
-		command: command,
-		argv:    argv,
-
-		closeSignal:  DefaultCloseSignal,
-		closeTimeout: DefaultCloseTimeout,
-
-		cmd:       cmd,
-		pty:       pty,
-		ptyClosed: ptyClosed,
-		writeGate: make(chan struct{}, 1),
-	}
-
-	for _, option := range options {
-		option(lcmd)
-	}
+	lcmd.pty = pty
 
 	// When the process is closed by the user,
 	// close pty so that Read() on the pty breaks with an EOF.

@@ -47,6 +47,7 @@ func TestHubDefaultIdentityIsStableAndIsolated(t *testing.T) {
 }
 
 func TestHubStateLockRejectsDuplicateAndReleasesAfterClose(t *testing.T) {
+	t.Setenv("HOME", "")
 	s := &Server{options: &Options{HubStateFile: filepath.Join(t.TempDir(), "binding.json")}}
 	h, err := newHubManager(context.Background(), s)
 	if err != nil {

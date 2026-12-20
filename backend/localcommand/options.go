@@ -18,3 +18,9 @@ func WithCloseTimeout(timeout time.Duration) Option {
 		lcmd.closeTimeout = timeout
 	}
 }
+
+func WithWorkDir(dir string) Option {
+	return func(lcmd *LocalCommand) {
+		lcmd.cmd.Dir = dir
+	}
+}

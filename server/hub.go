@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -76,9 +77,17 @@ func hubRandom() string {
 	return hex.EncodeToString(b)
 }
 func newHubManager(ctx context.Context, s *Server) (*hubManager, error) {
+	if path := s.options.HubStateFile; path != "" && !strings.HasPrefix(path, "~/") {
+		return newHubManagerAt(ctx, s, "")
+	}
 	userDir, err := os.UserHomeDir()
 	if err != nil {
-		return nil, err
+		// Resolve private Hub state independently of the terminal's HOME and cwd.
+		account, lookupErr := user.Current()
+		if lookupErr != nil || !filepath.IsAbs(account.HomeDir) {
+			return nil, fmt.Errorf("cannot locate Hub state, set --hub-state-file or --hub-disabled: %w", err)
+		}
+		userDir = account.HomeDir
 	}
 	return newHubManagerAt(ctx, s, userDir)
 }

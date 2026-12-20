@@ -1,5 +1,6 @@
 ## Fork updates (unreleased)
 
+* Add [`--work-dir`](README_EN.md#initial-working-directory), `GOTTY_WORK_DIR` and `work_dir` to select the initial directory without changing `HOME`. **All commands now default to `$HOME`**, including scripts. Use `--work-dir .` to keep the directory where GoTTY was launched.
 * Add four file views, keyboard navigation, image rotation, source highlighting, per-tab favorites, file actions and authenticated range playback through updated Hub instances.
 * Enable the [file browser](README_EN.md#file-browser-and-quick-look) by default for writable GoTTY and Hub terminals. Writes and permanent deletion are enabled by default under `/` with the service account’s permissions. Set `--file-browser-write=false` to disable all file browser writes or `--file-browser-delete=false` to disable deletion alone. Set `--file-browser-root` to narrow access or `--file-browser=false` to disable it. Browse folders, preview files with Quick Look and download from the selected instance without shell setup.
 * Support HTTP ranges for direct playback and chunked WebSocket reads through Hub. Fix premature media URL revocation, WAV detection and incomplete transfers in the optional `gotty-play` viewer.

@@ -98,7 +98,7 @@ gotty top
 gotty -w bash
 ```
 
-直接启动 bash、sh、zsh、fish 等常用 Shell 时，终端默认进入 GoTTY 进程的 `$HOME`。若 `HOME` 为空，GoTTY 会尝试使用运行账号的主目录。目录不可用时保留启动目录。脚本、`bash -c` 和其他命令仍从启动目录运行。Docker 中的 `HOME` 属于容器，访问宿主机目录需要显式挂载并设置容器内的 `HOME`。
+默认进入 `$HOME`。要在当前项目打开 Shell，请使用 `gotty -w --work-dir . bash`。详见[初始工作目录](#初始工作目录)。
 
 指定监听端口：
 
@@ -130,6 +130,28 @@ gotty \
 ```
 
 `--credential` 会启用 Basic Auth。生产环境公开访问时建议至少使用认证、HTTPS 或受控内网入口。
+
+## 初始工作目录
+
+`--work-dir` 指定所有终端命令的初始目录。子进程原样继承 GoTTY 的 `HOME`。例如，在 `/opt/gotty` 下启动 GoTTY，且 `HOME=/home/alice`，以下命令会得到不同的初始目录。
+
+| 启动命令 | 初始 `pwd` | 执行 `cd` 后的目录 |
+| --- | --- | --- |
+| `gotty -w bash` | `/home/alice` | `/home/alice` |
+| `gotty -w --work-dir /data/projects bash` | `/data/projects` | `/home/alice` |
+| `gotty -w --work-dir . bash` | `/opt/gotty` | `/home/alice` |
+| `gotty -w --work-dir ./src bash` | `/opt/gotty/src` | `/home/alice` |
+
+**配置优先级**从高到低为命令行 `--work-dir`、环境变量 `GOTTY_WORK_DIR`、配置文件中的 `work_dir`。未配置或生效值为空时使用 `$HOME`，若 `HOME` 也为空则使用 GoTTY 启动目录。
+
+- 相对路径以 GoTTY 启动目录为基准。配置文件中的 `work_dir = "~/projects"` 使用 GoTTY 的 `HOME` 展开。未设置 `HOME` 时，请改用绝对路径或 `.`。
+- 目录必须存在且运行账号有权进入。路径无效时启动失败，GoTTY 不会创建目录。
+- 重新连接已有终端会保留当前目录。重启终端进程会回到初始目录。
+- `--file-browser-root` 单独控制文件浏览范围。Docker 使用容器内的路径和 `HOME`，访问宿主机目录需要显式挂载。
+
+**升级提示**
+
+脚本和其他 CLI 也默认从 `$HOME` 启动。若脚本依赖当前项目中的相对路径，请使用 `gotty --work-dir . ./run.sh`。使用 systemd 时，`--work-dir .` 会沿用服务的 `WorkingDirectory`。
 
 ## 文件浏览与快速预览
 
@@ -262,6 +284,7 @@ curl -X POST \
 ```hcl
 address = "0.0.0.0"
 port = "8080"
+work_dir = ""
 permit_write = true
 enable_basic_auth = true
 credential = "user:pass"
@@ -299,7 +322,7 @@ preferences {
 | ASR | `enable-asr`、`asr-backend`、`asr-hold-ms`、`asr-hotkey` |
 | Web 重启 | `restart-mode` |
 | 分享 | `share-enabled`、`share-server-url`、`share-client-path`、`share-runtime-dir`、`share-registry-file`、`share-instance-id`、`share-restore-active`、`share-max-active` |
-| 命令进程 | `close-signal`、`close-timeout` |
+| 命令进程 | [`work-dir`](#初始工作目录)、`close-signal`、`close-timeout` |
 
 ## 构建
 
