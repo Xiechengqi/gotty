@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -32,20 +34,57 @@ type LocalCommand struct {
 	writeGate chan struct{}
 }
 
+// Only move interactive shells. Scripts and other commands may rely on
+// paths relative to the directory where GoTTY was launched.
+func shellStartDir(command string, argv []string, home string) string {
+	// A relative executable path would resolve against the new directory.
+	if !filepath.IsAbs(command) || !filepath.IsAbs(home) {
+		return ""
+	}
+	for _, arg := range argv {
+		switch arg {
+		case "-i", "-l", "--login":
+		default:
+			return ""
+		}
+	}
+	switch filepath.Base(command) {
+	case "sh", "ash", "dash", "bash", "zsh", "fish", "ksh", "csh", "tcsh":
+		if info, err := os.Stat(home); err == nil && info.IsDir() && unix.Access(home, unix.X_OK) == nil {
+			return home
+		}
+	}
+	return ""
+}
+
 func New(command string, argv []string, headers map[string][]string, options ...Option) (*LocalCommand, error) {
 	cmd := exec.Command(command, argv...)
+	home := os.Getenv("HOME")
+	needsHome := home == ""
+	if needsHome {
+		if u, err := user.Current(); err == nil {
+			home = u.HomeDir
+		}
+	}
+	cmd.Dir = shellStartDir(cmd.Path, argv, home)
+
+	// Environ updates PWD to match cmd.Dir before we customize the environment.
+	env := cmd.Environ()
 
 	// Filter out tmux-related env vars leaked from gotty's parent process.
 	// They mislead clients like Claude Code into thinking they run inside a
 	// tmux session, which breaks clipboard integration and /terminal-setup.
-	filtered := make([]string, 0, len(os.Environ()))
-	for _, e := range os.Environ() {
+	filtered := env[:0]
+	for _, e := range env {
 		if strings.HasPrefix(e, "TMUX=") || strings.HasPrefix(e, "TMUX_PANE=") {
 			continue
 		}
 		filtered = append(filtered, e)
 	}
 	cmd.Env = append(filtered, "TERM=xterm-256color")
+	if needsHome && home != "" {
+		cmd.Env = append(cmd.Env, "HOME="+home)
+	}
 
 	// Combine headers into key=value pairs to set as env vars
 	// Prefix the headers with "http_" so we don't overwrite any other env vars

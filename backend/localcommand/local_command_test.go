@@ -1,8 +1,14 @@
 package localcommand
 
 import (
+	"bufio"
 	"bytes"
+	"os"
+	"os/user"
+	"path/filepath"
 	"reflect"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -85,4 +91,72 @@ func TestFactoryNew(t *testing.T) {
 		return
 	}
 
+}
+
+func TestShellHome(t *testing.T) {
+	work := t.TempDir()
+	t.Chdir(work)
+	work, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(work, "user home")
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENV", "")
+	t.Setenv("PS1", "")
+	for _, tc := range []struct {
+		name, home, wantDir string
+		args                []string
+	}{
+		{"interactive", home, home, nil},
+		{"missing directory", filepath.Join(work, "missing"), work, nil},
+		{"script", home, work, []string{"-c", "exec /bin/sh"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", tc.home)
+			cmd, err := New("/bin/sh", tc.args, nil, WithCloseSignal(syscall.SIGHUP), WithCloseTimeout(time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cmd.Close()
+			if err := cmd.pty.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cmd.Write([]byte("printf '\\nresult=%s|%s|%s\\n' \"$HOME\" \"$PWD\" \"$(pwd -P)\"\n")); err != nil {
+				t.Fatal(err)
+			}
+			scanner := bufio.NewScanner(cmd)
+			for scanner.Scan() {
+				if got := scanner.Text(); strings.HasPrefix(got, "result=") {
+					want := "result=" + tc.home + "|" + tc.wantDir + "|" + tc.wantDir
+					if got != want {
+						t.Fatalf("got %q, want %q", got, want)
+					}
+					return
+				}
+			}
+			t.Fatalf("no shell output: %v", scanner.Err())
+		})
+	}
+}
+
+func TestMissingHome(t *testing.T) {
+	t.Setenv("HOME", "")
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Skip("no home directory for current user")
+	}
+	cmd, err := New("/bin/cat", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Close()
+	for _, entry := range cmd.cmd.Environ() {
+		if entry == "HOME="+u.HomeDir {
+			return
+		}
+	}
+	t.Fatalf("expected child HOME=%s", u.HomeDir)
 }

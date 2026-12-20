@@ -98,6 +98,8 @@ gotty top
 gotty -w bash
 ```
 
+直接启动 bash、sh、zsh、fish 等常用 Shell 时，终端默认进入 GoTTY 进程的 `$HOME`。若 `HOME` 为空，GoTTY 会尝试使用运行账号的主目录。目录不可用时保留启动目录。脚本、`bash -c` 和其他命令仍从启动目录运行。Docker 中的 `HOME` 属于容器，访问宿主机目录需要显式挂载并设置容器内的 `HOME`。
+
 指定监听端口：
 
 ```bash
@@ -131,7 +133,7 @@ gotty \
 
 ## 文件浏览与快速预览
 
-在要浏览的项目目录运行以下命令。打开 GoTTY 页面，点击右上角的**文件夹**。直连和 Hub 均支持这个入口，无需修改 `.bashrc`。
+运行以下命令。打开 GoTTY 页面，点击右上角的**文件夹**。直连和 Hub 均支持这个入口，无需修改 `.bashrc`。
 
 ```sh
 gotty --address 127.0.0.1 -w bash

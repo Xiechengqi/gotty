@@ -90,6 +90,8 @@ Publish an interactive shell:
 gotty -w bash
 ```
 
+Common shells such as bash, sh, zsh and fish start in the GoTTY process’s `$HOME`. If `HOME` is empty, GoTTY looks up the service account’s home directory. If the directory is unavailable, the shell stays in the launch directory. Scripts, `bash -c` and other commands keep the launch directory. In Docker, mount the host directory explicitly and set `HOME` to its path inside the container.
+
 Use a custom port:
 
 ```bash
@@ -123,7 +125,7 @@ gotty \
 
 ## File browser and Quick Look
 
-Run this command in your project directory. Open GoTTY and click the **folder** at the top right. Both direct and Hub sessions support this without editing `.bashrc`.
+Run the following command. Open GoTTY and click the **folder** at the top right. Both direct and Hub sessions support this without editing `.bashrc`.
 
 ```sh
 gotty --address 127.0.0.1 -w bash
