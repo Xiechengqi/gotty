@@ -125,7 +125,7 @@ Publish an interactive shell:
 gotty -w bash
 ```
 
-The shell starts in `$HOME` by default. To start in the current project, run `gotty -w --work-dir . bash`. See [Initial working directory](#initial-working-directory).
+The shell starts in `$HOME` by default. To start in the current project, run `gotty -w --work-dir . bash`. See [Initial working directory](#initial-working-directory). See [Interactive prompt](#interactive-prompt) for colors, path length and Git status.
 
 Use a custom port:
 
@@ -170,7 +170,7 @@ By default, GoTTY sets `HOME` for all terminal commands to the home directory re
 
 **Check launcher isolation when upgrading.** Set `--home-dir inherit` explicitly if your application relies on a private `HOME`. Choosing a directory does not switch users. Only use trusted directories because the shell runs startup files with the service account’s privileges.
 
-GoTTY starts plain `bash` and `bash -i` as `bash --login -i` by default. Bash reads `/etc/profile`, then the first readable file among `~/.bash_profile`, `~/.bash_login` and `~/.profile`, in that order. To load `~/.bashrc`, check the selected profile for a block like this before adding one.
+GoTTY starts plain `bash` and `bash -i` as interactive login shells by default. Bash reads `/etc/profile`, then the first readable file among `~/.bash_profile`, `~/.bash_login` and `~/.profile`, in that order. To load `~/.bashrc`, check the selected profile for a block like this before adding one.
 
 ```sh
 if [ -n "$BASH_VERSION" ] && [ -r "$HOME/.bashrc" ]; then
@@ -181,6 +181,63 @@ fi
 Startup files can change `HOME` and the current directory. Run `shopt login_shell`, `echo "$HOME"` and `pwd` in the terminal to verify the result. GoTTY preserves the arguments of `bash -c`, scripts, Bash with other options and other commands.
 
 You can also set `--home-dir` and `--login-shell` via `GOTTY_HOME_DIR` and `GOTTY_LOGIN_SHELL`, or via `home_dir` and `login_shell` in the config file. Flags take precedence over environment variables, which take precedence over the config file.
+
+## Interactive prompt
+
+Run `gotty -w bash` to use the default `auto` mode. GoTTY replaces recognized stock Bash prompts with a compact colored prompt and keeps unfamiliar or customized prompts. It hides the hostname, displays home as `~` and keeps the last two directory names on deep paths. Run `pwd` to see the full working directory.
+
+| Style | Example for root in `/data/projects/gotty` |
+| --- | --- |
+| `compact` | `root  …/projects/gotty  ❯` |
+| `classic` | `root:…/projects/gotty#` |
+| `minimal` | `gotty #` |
+| `multiline` | `╭─ root  …/projects/gotty` followed by `╰─ ❯` on the next line |
+
+### Show Git status
+
+Git information is off by default. To reproduce the example below, run GoTTY from a trusted Git repository with Git on the shell’s `PATH`.
+
+```sh
+gotty -w --work-dir . --prompt-style compact --prompt-git --prompt-git-dirty bash
+```
+
+![GoTTY showing the main branch, local changes and exit status 1](docs/prompt.png)
+
+Here `git:main*` indicates local changes on `main`. The red `✗ 1` shows that `false` returned 1. A successful command clears the indicator.
+
+### Prompt options
+
+Place flags before the shell name. Command-line flags override environment variables, which override the [configuration file](#configuration). Changes apply to newly started shells. Reconnecting to a running shell keeps its existing prompt.
+
+| Flag | Config key | Environment variable | Default | Effect |
+| --- | --- | --- | --- | --- |
+| `--prompt-style` | `prompt_style` | `GOTTY_PROMPT_STYLE` | `auto` | Choose `auto`, `compact`, `classic`, `minimal`, `multiline` or `off` |
+| `--prompt-path-depth` | `prompt_path_depth` | `GOTTY_PROMPT_PATH_DEPTH` | `2` | Trailing path components. Use 0 for unlimited depth |
+| `--prompt-user` | `prompt_user` | `GOTTY_PROMPT_USER` | `true` | Show the user, with root in red |
+| `--prompt-host` | `prompt_host` | `GOTTY_PROMPT_HOST` | `false` | Show the short hostname |
+| `--prompt-git` | `prompt_git` | `GOTTY_PROMPT_GIT` | `false` | Show branch or abbreviated detached HEAD |
+| `--prompt-git-dirty` | `prompt_git_dirty` | `GOTTY_PROMPT_GIT_DIRTY` | `false` | With Git enabled, mark worktree changes with `*` |
+| `--prompt-status` | `prompt_status` | `GOTTY_PROMPT_STATUS` | `true` | Show the previous nonzero exit status |
+| `--prompt-adaptive` | `prompt_adaptive` | `GOTTY_PROMPT_ADAPTIVE` | `true` | Shorten the prompt to fit the shared PTY width |
+| `--prompt-palette` | `prompt_palette` | `GOTTY_PROMPT_PALETTE` | `theme` | Choose `theme`, `warm` or `plain`. Set `NO_COLOR` to disable colors |
+| `--prompt-template` | `prompt_template` | `GOTTY_PROMPT_TEMPLATE` | `""` | Override the layout with a single line of up to 512 bytes |
+
+Templates support `{user}`, `{host}`, `{path}`, `{git}`, `{status}` and `{symbol}`. GoTTY inserts values as text. Hidden fields expand to empty strings and literal punctuation stays visible.
+
+```sh
+gotty -w --prompt-style compact --prompt-template '[{path}] {symbol}' bash
+gotty -w --prompt-style compact --prompt-path-depth=0 --prompt-adaptive=false bash
+gotty -w --prompt-style off bash
+```
+
+### Troubleshooting
+
+- **Original PS1 still visible?** Use `compact` to override a custom prompt or to opt in with Zsh or Fish. Launch the shell directly with no arguments or just `-i`. Scripts, URL arguments, SSH and tmux bypass customization.
+- **Path still shortened?** Depth 0 removes the directory count limit. Also disable adaptive sizing as in the second command above to keep all components. Home still appears as `~`.
+- **Missing fields?** Run `echo "$COLUMNS"` in Bash. Adaptive layouts target 45% of the shared PTY width. Below 120 columns GoTTY skips dirty checks. Below 80 it hides Git and shows only the basename. Below 50 it also hides the user and host. Minimal style always omits Git, user and host.
+- **Slow prompts?** Each refresh calls the GoTTY executable. Optional Git queries share a 200 ms timeout. Disable `--prompt-git-dirty` with `--prompt-git-dirty=false` to skip `git status` in large repositories while keeping the branch.
+
+**Bash startup** uses a one-time hook before the first prompt. Login mode keeps `login_shell` enabled and sources the profiles above. Non-login mode sources readable `/etc/bash.bashrc` and `~/.bashrc`. History loads afterwards. A profile-defined `PROMPT_COMMAND` first runs after the first command. This timing also applies when auto preserves a custom PS1. Disabling Bash `promptvars` prevents dynamic prompts. Use `--prompt-style off` for native shell startup and prompt handling.
 
 ## Initial working directory
 
@@ -340,6 +397,8 @@ port = "8080"
 home_dir = ""
 login_shell = true
 work_dir = ""
+prompt_style = "auto"
+prompt_path_depth = 2
 permit_write = true
 enable_basic_auth = true
 credential = "user:pass"
@@ -378,6 +437,7 @@ Clients share one terminal grid. The default adaptive policy prefers visible des
 | Web restart | `restart-mode` |
 | Sharing | `share-enabled`, `share-server-url`, `share-client-path`, `share-runtime-dir`, `share-registry-file`, `share-instance-id`, `share-restore-active`, `share-max-active` |
 | Hub connection | `hub-url`, `hub-user`, `hub-name`, `hub-disabled`, `hub-state-file`, `hub-allow-http` |
+| Interactive prompt | [`prompt-*`](#interactive-prompt) |
 | Command process | [`home-dir`, `login-shell`](#terminal-home-and-bash-startup), [`work-dir`](#initial-working-directory), `close-signal`, `close-timeout` |
 
 ## Build

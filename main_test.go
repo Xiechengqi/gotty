@@ -266,3 +266,59 @@ func TestHubStartupFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptOptionPrecedence(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(config, []byte(`prompt_style = "classic"
+prompt_path_depth = 3
+prompt_status = false`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name        string
+		config, env bool
+		args        []string
+		style       string
+		depth       int
+		status      bool
+	}{
+		{"defaults", false, false, nil, "auto", 2, true},
+		{"config", true, false, nil, "classic", 3, false},
+		{"environment", true, true, nil, "minimal", 4, true},
+		{"flags", true, true, []string{"--prompt-style=off", "--prompt-path-depth=0", "--prompt-status=false"}, "off", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for key, value := range map[string]string{"GOTTY_PROMPT_STYLE": "minimal", "GOTTY_PROMPT_PATH_DEPTH": "4", "GOTTY_PROMPT_STATUS": "true"} {
+				t.Setenv(key, value)
+				if !tc.env {
+					if err := os.Unsetenv(key); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			opts := &localcommand.Options{}
+			if err := utils.ApplyDefaultValues(opts); err != nil {
+				t.Fatal(err)
+			}
+			flags, mappings, err := utils.GenerateFlags(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := &cli.App{Flags: flags, Action: func(c *cli.Context) error {
+				if tc.config {
+					if err := applyConfigFile(config, opts); err != nil {
+						return err
+					}
+				}
+				utils.ApplyFlags(flags, mappings, c, opts)
+				return nil
+			}}
+			if err := app.Run(append([]string{"gotty"}, tc.args...)); err != nil {
+				t.Fatal(err)
+			}
+			if opts.PromptStyle != tc.style || opts.PromptPathDepth != tc.depth || opts.PromptStatus != tc.status {
+				t.Fatalf("unexpected prompt settings: %+v", opts)
+			}
+		})
+	}
+}

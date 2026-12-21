@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -14,6 +15,17 @@ import (
 )
 
 type Options struct {
+	PromptStyle     string `hcl:"prompt_style" flagName:"prompt-style" flagDescribe:"Interactive prompt: auto, compact, classic, minimal, multiline or off" default:"auto"`
+	PromptPathDepth int    `hcl:"prompt_path_depth" flagName:"prompt-path-depth" flagDescribe:"Trailing path components to show (0 keeps the full path)" default:"2"`
+	PromptUser      bool   `hcl:"prompt_user" flagName:"prompt-user" flagDescribe:"Show the current username" default:"true"`
+	PromptHost      bool   `hcl:"prompt_host" flagName:"prompt-host" flagDescribe:"Show the short hostname" default:"false"`
+	PromptGit       bool   `hcl:"prompt_git" flagName:"prompt-git" flagDescribe:"Show Git branch or detached HEAD" default:"false"`
+	PromptGitDirty  bool   `hcl:"prompt_git_dirty" flagName:"prompt-git-dirty" flagDescribe:"Mark worktree changes when prompt-git is enabled" default:"false"`
+	PromptStatus    bool   `hcl:"prompt_status" flagName:"prompt-status" flagDescribe:"Show a nonzero exit status" default:"true"`
+	PromptAdaptive  bool   `hcl:"prompt_adaptive" flagName:"prompt-adaptive" flagDescribe:"Fit the prompt to the shared terminal width" default:"true"`
+	PromptPalette   string `hcl:"prompt_palette" flagName:"prompt-palette" flagDescribe:"Prompt colors: theme, warm or plain" default:"theme"`
+	PromptTemplate  string `hcl:"prompt_template" flagName:"prompt-template" flagDescribe:"Literal prompt with {user}, {host}, {path}, {git}, {status} and {symbol} placeholders"`
+
 	HomeDir      string `hcl:"home_dir" flagName:"home-dir" flagDescribe:"Terminal HOME: an absolute path or inherit (default: system account home)"`
 	LoginShell   bool   `hcl:"login_shell" flagName:"login-shell" flagDescribe:"Start bare bash or bash -i as an interactive login shell" default:"true"`
 	WorkDir      string `hcl:"work_dir" flagName:"work-dir" flagDescribe:"Initial command directory (default: $HOME, or the launch directory if HOME is empty)"`
@@ -29,6 +41,9 @@ type Factory struct {
 }
 
 func NewFactory(command string, argv []string, options *Options) (*Factory, error) {
+	if err := options.validatePrompt(); err != nil {
+		return nil, err
+	}
 	home, err := resolveHomeDir(options.HomeDir)
 	if err != nil {
 		return nil, err
@@ -55,7 +70,15 @@ func (factory *Factory) Name() string {
 }
 
 func (factory *Factory) New(params map[string][]string, headers map[string][]string) (server.Slave, error) {
-	return New(factory.command, factory.commandArgs(params["arg"]), headers, factory.opts...)
+	extra := params["arg"]
+	args := factory.commandArgs(extra)
+	opts := factory.opts
+	if len(extra) == 0 && (len(factory.argv) == 0 || (len(factory.argv) == 1 && factory.argv[0] == "-i")) {
+		if cfg := factory.options.promptConfig(filepath.Base(factory.command)); cfg != nil {
+			opts = append(slices.Clone(opts), func(l *LocalCommand) { l.prompt = cfg })
+		}
+	}
+	return New(factory.command, args, headers, opts...)
 }
 
 func (factory *Factory) commandArgs(extra []string) []string {

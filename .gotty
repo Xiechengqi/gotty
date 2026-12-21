@@ -13,6 +13,25 @@
 //        Bash reads .bashrc only if a login profile sources it.
 // login_shell = true
 
+// Interactive prompt. auto recognizes stock Bash prompts. off keeps native startup.
+// Select compact, classic, minimal or multiline to override a custom Bash
+// prompt or enable styling in Zsh or Fish. Settings apply to new shells.
+// prompt_style = "auto"
+// Set depth to 0 and adaptive to false to keep every directory level in compact mode.
+// prompt_path_depth = 2
+// prompt_user = true
+// prompt_host = false
+// Enable both Git settings for branch and local changes. In adaptive mode,
+// branch display needs at least 80 columns and dirty checks need 120.
+// prompt_git = false
+// prompt_git_dirty = false
+// prompt_status = true
+// prompt_adaptive = true
+// Choose theme, warm or plain. NO_COLOR disables colors.
+// prompt_palette = "theme"
+// prompt_template = ""
+// Example: prompt_template = "[{path}] {symbol}"
+
 // [string] Initial directory for all commands. Defaults to the terminal's $HOME.
 //          Relative paths start at GoTTY's launch directory. Use "." to stay there.
 //          The directory must exist. This setting leaves HOME unchanged.

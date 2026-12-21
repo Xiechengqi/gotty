@@ -20,6 +20,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--internal-render-prompt" {
+		localcommand.RenderPrompt(os.Args[2:])
+		return
+	}
 	app := cli.NewApp()
 	app.Name = "gotty"
 	app.Version = Version

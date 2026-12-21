@@ -133,7 +133,7 @@ gotty top
 gotty -w bash
 ```
 
-默认进入 `$HOME`。要在当前项目打开 Shell，请使用 `gotty -w --work-dir . bash`。详见[初始工作目录](#初始工作目录)。
+默认进入 `$HOME`。要在当前项目打开 Shell，请使用 `gotty -w --work-dir . bash`。详见[初始工作目录](#初始工作目录)。颜色、路径长度和 Git 状态可在[交互式提示符](#交互式提示符)中配置。
 
 指定监听端口：
 
@@ -178,7 +178,7 @@ gotty \
 
 **升级时请检查启动器的隔离设置。** 如果应用依赖自身的 `HOME`，请显式设置 `--home-dir inherit`。指定目录不会切换系统账号。Shell 会以 GoTTY 运行账号的权限执行启动文件，请仅使用可信目录。
 
-直接运行 `bash` 或 `bash -i` 时，GoTTY 默认启动 `bash --login -i`。Bash 读取 `/etc/profile`，再按顺序读取 `~/.bash_profile`、`~/.bash_login`、`~/.profile` 中第一个可读的文件。要加载 `~/.bashrc`，请确认该登录文件已包含类似以下的逻辑，避免重复加载。
+直接运行 `bash` 或 `bash -i` 时，GoTTY 默认启动交互式登录 Shell。Bash 读取 `/etc/profile`，再按顺序读取 `~/.bash_profile`、`~/.bash_login`、`~/.profile` 中第一个可读的文件。要加载 `~/.bashrc`，请确认该登录文件已包含类似以下的逻辑，避免重复加载。
 
 ```sh
 if [ -n "$BASH_VERSION" ] && [ -r "$HOME/.bashrc" ]; then
@@ -189,6 +189,63 @@ fi
 启动文件可以自行更改 `HOME` 和当前目录。可在终端执行 `shopt login_shell`、`echo "$HOME"` 和 `pwd` 核对结果。`bash -c`、脚本、带其他选项的 Bash 和其他命令保留原始参数。
 
 `--home-dir` 和 `--login-shell` 也可通过 `GOTTY_HOME_DIR`、`GOTTY_LOGIN_SHELL` 或配置文件中的 `home_dir`、`login_shell` 设置。命令行优先于环境变量，环境变量优先于配置文件。
+
+## 交互式提示符
+
+直接运行 `gotty -w bash` 即可使用默认的 `auto` 模式。GoTTY 会将识别到的常见 Bash 默认提示符换成紧凑的彩色提示符，保留无法识别的自定义 PS1。默认隐藏主机名，主目录显示为 `~`，深层路径只保留最后两级目录。可用 `pwd` 查看完整路径。
+
+| 样式 | root 在 `/data/projects/gotty` 下的显示效果 |
+| --- | --- |
+| `compact` | `root  …/projects/gotty  ❯` |
+| `classic` | `root:…/projects/gotty#` |
+| `minimal` | `gotty #` |
+| `multiline` | 首行 `╭─ root  …/projects/gotty`，下一行 `╰─ ❯` |
+
+### 显示 Git 状态
+
+Git 信息默认关闭。要获得下图中的效果，请确认终端能找到 `git` 命令，然后在可信的 Git 仓库中运行以下命令。
+
+```sh
+gotty -w --work-dir . --prompt-style compact --prompt-git --prompt-git-dirty bash
+```
+
+![GoTTY 显示 main 分支、工作区变更和退出码 1](docs/prompt.png)
+
+图中 `git:main*` 表示当前在 `main` 分支，且存在本地变更。红色的 `✗ 1` 表示上一条命令 `false` 返回了退出码 1。下一条命令成功后，该标记会消失。
+
+### 提示符配置
+
+启动选项放在 Shell 名称之前。命令行优先于环境变量，环境变量优先于[配置文件](#配置文件)。新配置在新启动的 Shell 中生效，重连已有会话会保留原来的提示符。
+
+| 命令行 | 配置文件 | 环境变量 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `--prompt-style` | `prompt_style` | `GOTTY_PROMPT_STYLE` | `auto` | 可选 `auto`、`compact`、`classic`、`minimal`、`multiline`、`off` |
+| `--prompt-path-depth` | `prompt_path_depth` | `GOTTY_PROMPT_PATH_DEPTH` | `2` | 保留末尾目录层数。设为 0 取消层数限制 |
+| `--prompt-user` | `prompt_user` | `GOTTY_PROMPT_USER` | `true` | 显示用户名，root 用红色 |
+| `--prompt-host` | `prompt_host` | `GOTTY_PROMPT_HOST` | `false` | 显示短主机名 |
+| `--prompt-git` | `prompt_git` | `GOTTY_PROMPT_GIT` | `false` | 显示分支名或游离 HEAD 的短提交号 |
+| `--prompt-git-dirty` | `prompt_git_dirty` | `GOTTY_PROMPT_GIT_DIRTY` | `false` | 启用 Git 后，用 `*` 标记工作区变化 |
+| `--prompt-status` | `prompt_status` | `GOTTY_PROMPT_STATUS` | `true` | 显示上一条命令的非零退出码 |
+| `--prompt-adaptive` | `prompt_adaptive` | `GOTTY_PROMPT_ADAPTIVE` | `true` | 根据共享 PTY 的列数缩短提示符 |
+| `--prompt-palette` | `prompt_palette` | `GOTTY_PROMPT_PALETTE` | `theme` | 可选 `theme`、`warm`、`plain`。设置 `NO_COLOR` 可关闭颜色 |
+| `--prompt-template` | `prompt_template` | `GOTTY_PROMPT_TEMPLATE` | `""` | 使用单行文本模板覆盖布局，最多 512 字节 |
+
+模板支持 `{user}`、`{host}`、`{path}`、`{git}`、`{status}`、`{symbol}`。GoTTY 按文本替换占位符，隐藏字段替换为空，固定标点保留。
+
+```sh
+gotty -w --prompt-style compact --prompt-template '[{path}] {symbol}' bash
+gotty -w --prompt-style compact --prompt-path-depth=0 --prompt-adaptive=false bash
+gotty -w --prompt-style off bash
+```
+
+### 常见问题
+
+- **仍然显示原来的 PS1**。可显式指定 `compact` 覆盖自定义提示符，Zsh 和 Fish 也需要显式选择样式。请直接启动 Shell，不带参数或仅带 `-i`。脚本、带 URL 附加参数的会话、SSH 和 tmux 会跳过提示符定制。
+- **设为 0 后路径仍然缩短**。`--prompt-path-depth=0` 只取消目录层数限制。要保留所有目录层级，请参考上面的第二条命令，同时关闭自适应。主目录仍显示为 `~`。
+- **部分字段没有显示**。可在 Bash 中执行 `echo "$COLUMNS"` 查看共享 PTY 列数。自适应布局以终端宽度的 45% 为目标。少于 120 列时跳过变更检查，少于 80 列时隐藏 Git 且路径只显示当前目录名，少于 50 列时再隐藏用户和主机名。`minimal` 始终隐藏 Git、用户名和主机名。
+- **提示符刷新较慢**。每次刷新会调用 GoTTY 可执行文件，可选的 Git 查询共享 200 毫秒超时。在大仓库中可设置 `--prompt-git-dirty=false` 跳过 `git status`，同时保留分支名。
+
+**Bash 启动时序**会发生变化。GoTTY 在首个提示符前通过一次性钩子加载启动文件。登录模式保留 `login_shell` 并按上文顺序加载 profile，非登录模式加载可读的 `/etc/bash.bashrc` 和 `~/.bashrc`，随后加载历史记录。启动文件定义的 `PROMPT_COMMAND` 会在第一条命令执行后首次运行。即使自动模式保留自定义 PS1，也有此时序差异。关闭 Bash 的 `promptvars` 后动态提示符不生效。使用 `--prompt-style off` 可恢复原生启动和提示符行为。
 
 ## 初始工作目录
 
@@ -346,6 +403,8 @@ port = "8080"
 home_dir = ""
 login_shell = true
 work_dir = ""
+prompt_style = "auto"
+prompt_path_depth = 2
 permit_write = true
 enable_basic_auth = true
 credential = "user:pass"
@@ -384,6 +443,7 @@ preferences {
 | Web 重启 | `restart-mode` |
 | 分享 | `share-enabled`、`share-server-url`、`share-client-path`、`share-runtime-dir`、`share-registry-file`、`share-instance-id`、`share-restore-active`、`share-max-active` |
 | Hub 接入 | `hub-url`、`hub-user`、`hub-name`、`hub-disabled`、`hub-state-file`、`hub-allow-http` |
+| 交互式提示符 | [`prompt-*`](#交互式提示符) |
 | 命令进程 | [`home-dir`、`login-shell`](#终端主目录与-bash-启动)、[`work-dir`](#初始工作目录)、`close-signal`、`close-timeout` |
 
 ## 构建

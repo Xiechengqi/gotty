@@ -1,5 +1,6 @@
 ## Fork updates (unreleased)
 
+* Add [adaptive colored prompts](README_EN.md#interactive-prompt) for stock Bash prompts, hiding the hostname and keeping the last two path components by default. Enable Git with `--prompt-git` and select an explicit style for Zsh or Fish. Use `--prompt-style off` to retain native startup timing and prompt handling.
 * Connect to Hub on startup with `--hub-url`, optionally setting `--hub-user` and `--hub-name`. The CLI and panel default to `admin` and the listening port. Updated Hub servers allow new registrations to reuse offline names while preserving the previous device under a suffixed name.
 * Terminal commands now use the system account’s home directory by default. Use `--home-dir inherit` to preserve a launcher’s custom `HOME`, or pass an absolute path. GoTTY config and Hub state stay in their existing locations.
 * Start `bash` and `bash -i` as [interactive login shells](README_EN.md#terminal-home-and-bash-startup) by default. Use `--login-shell=false` for ordinary interactive Bash startup. Scripts and other commands keep their arguments.

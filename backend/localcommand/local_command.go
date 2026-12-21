@@ -21,6 +21,7 @@ const (
 )
 
 type LocalCommand struct {
+	prompt  *promptConfig
 	homeDir string
 	command string
 	argv    []string
@@ -95,15 +96,28 @@ func New(command string, argv []string, headers map[string][]string, options ...
 		cmd.Env = append(cmd.Env, h)
 	}
 
+	var cleanup func()
+	if lcmd.prompt != nil {
+		var err error
+		cleanup, err = lcmd.prompt.prepare(cmd)
+		if err != nil {
+			return nil, err
+		}
+	}
 	pty, err := pty.Start(cmd)
 	if err != nil {
-		// todo close cmd?
+		if cleanup != nil {
+			cleanup()
+		}
 		return nil, errors.Wrapf(err, "failed to start command `%s` in %q", command, cmd.Dir)
 	}
 	pty, err = pollablePTY(pty)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
+		if cleanup != nil {
+			cleanup()
+		}
 		return nil, err
 	}
 	lcmd.pty = pty
@@ -112,6 +126,9 @@ func New(command string, argv []string, headers map[string][]string, options ...
 	// close pty so that Read() on the pty breaks with an EOF.
 	go func() {
 		defer func() {
+			if cleanup != nil {
+				cleanup()
+			}
 			lcmd.pty.Close()
 			close(lcmd.ptyClosed)
 		}()
